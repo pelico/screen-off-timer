@@ -2,14 +2,15 @@ package com.pelico.screenofftimer
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 /**
- * 下拉快捷设置磁贴：点一下用上次的时长开始倒计时，再点取消。
- * 未激活设备管理器时点击跳转到 App 授权。
+ * 下拉快捷设置磁贴：开始 / 取消倒计时。
+ * 暂停状态下点击 = 继续。未激活设备管理器时点击跳转到 App 授权。
  */
 class QuickTileService : TileService() {
 
@@ -31,7 +32,14 @@ class QuickTileService : TileService() {
             return
         }
 
-        if (Prefs.getEndTime(this) > System.currentTimeMillis()) {
+        if (Prefs.isPaused(this)) {
+            // 暂停中 → 继续
+            val endTime = System.currentTimeMillis() + Prefs.getRemaining(this)
+            Prefs.setEndTime(this, endTime)
+            Prefs.setPaused(this, false, 0L)
+            TimerService.start(this, endTime)
+        } else if (Prefs.getEndTime(this) > System.currentTimeMillis()) {
+            // 运行中 → 取消
             Prefs.clear(this)
             TimerService.stop(this)
         } else {
@@ -44,11 +52,20 @@ class QuickTileService : TileService() {
 
     private fun updateTile() {
         val tile = qsTile ?: return
-        val remaining = Prefs.getEndTime(this) - System.currentTimeMillis()
+        val paused = Prefs.isPaused(this)
+        val remaining = if (paused) {
+            Prefs.getRemaining(this)
+        } else {
+            Prefs.getEndTime(this) - System.currentTimeMillis()
+        }
         if (remaining > 0) {
             tile.state = Tile.STATE_ACTIVE
             tile.label = formatTime(remaining)
-            tile.contentDescription = "熄屏倒计时 ${formatTime(remaining)}，点击取消"
+            tile.contentDescription = if (paused) {
+                "熄屏倒计时已暂停 ${formatTime(remaining)}，点击继续"
+            } else {
+                "熄屏倒计时 ${formatTime(remaining)}，点击取消"
+            }
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.label = "定时熄屏"
@@ -67,8 +84,8 @@ class QuickTileService : TileService() {
     }
 
     companion object {
-        /** 请求系统刷新磁贴显示，由计时服务每秒调用一次。 */
-        fun refresh(context: android.content.Context) {
+        /** 请求系统刷新磁贴显示，由计时服务按退避间隔调用。 */
+        fun refresh(context: Context) {
             requestListeningState(context, ComponentName(context, QuickTileService::class.java))
         }
     }

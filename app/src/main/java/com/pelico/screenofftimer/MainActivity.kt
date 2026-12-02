@@ -49,9 +49,17 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         updateStatus()
-        val endTime = Prefs.getEndTime(this)
-        if (endTime > System.currentTimeMillis()) {
-            TimerService.start(this, endTime)
+        val remaining = if (Prefs.isPaused(this)) {
+            Prefs.getRemaining(this)
+        } else {
+            Prefs.getEndTime(this) - System.currentTimeMillis()
+        }
+        if (remaining > 0L) {
+            if (Prefs.isPaused(this)) {
+                TimerService.resume(this)
+            } else {
+                TimerService.start(this, Prefs.getEndTime(this))
+            }
         }
     }
 
@@ -122,6 +130,7 @@ class MainActivity : Activity() {
         }
         val endTime = System.currentTimeMillis() + minutes * 60_000L
         Prefs.setLastMinutes(this, minutes)
+        Prefs.setPaused(this, false, 0L)
         Prefs.setEndTime(this, endTime)
         TimerService.start(this, endTime)
         Toast.makeText(this, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()
@@ -139,14 +148,21 @@ class MainActivity : Activity() {
         val adminOk = isAdminActive()
         val overlayOk = hasOverlay()
         val notifOk = hasNotification()
-        val remaining = Prefs.getEndTime(this) - System.currentTimeMillis()
+        val paused = Prefs.isPaused(this)
+        val remaining = if (paused) Prefs.getRemaining(this)
+                        else Prefs.getEndTime(this) - System.currentTimeMillis()
         val running = remaining > 0L
+        val status = when {
+            !running -> "未运行"
+            paused -> "已暂停（剩余 ${format(remaining)}）"
+            else -> "运行中（剩余 ${format(remaining)}）"
+        }
 
         val lines = listOf(
             "设备管理器（熄屏必需）：${if (adminOk) "已授权 ✅" else "未授权 ❌"}",
             "悬浮窗（显示倒计时）：${if (overlayOk) "已授权 ✅" else "未授权 ❌"}",
             "通知（显示运行状态）：${if (notifOk) "已授权 ✅" else "未授权 ❌"}",
-            "计时状态：${if (running) "运行中（剩余 ${format(remaining)}）" else "未运行"}"
+            "计时状态：$status"
         )
         tvStatus.text = lines.joinToString("\n")
         btnStart.isEnabled = adminOk
