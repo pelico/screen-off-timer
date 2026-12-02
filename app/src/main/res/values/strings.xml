@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">定时熄屏</string>
+    <string name="tile_label">定时熄屏</string>
 </resources>

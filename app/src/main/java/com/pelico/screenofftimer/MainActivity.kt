@@ -121,6 +121,7 @@ class MainActivity : Activity() {
             return
         }
         val endTime = System.currentTimeMillis() + minutes * 60_000L
+        Prefs.setLastMinutes(this, minutes)
         Prefs.setEndTime(this, endTime)
         TimerService.start(this, endTime)
         Toast.makeText(this, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()

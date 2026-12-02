@@ -125,6 +125,7 @@ class TimerService : Service() {
                 }
                 updateFloatingTime(remaining)
                 notify(remaining)
+                QuickTileService.refresh(this@TimerService)
                 handler.postDelayed(this, 1000L)
             }
         }
@@ -138,6 +139,7 @@ class TimerService : Service() {
         removeFloatingWindow()
         lockScreen()
         Prefs.clear(this)
+        QuickTileService.refresh(this)
         stopSelf()
     }
 
