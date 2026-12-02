@@ -230,7 +230,7 @@ class TimerService : Service() {
     }
 
     private fun updateFloatingTime(ms: Long) {
-        floatingView?.text = "熄屏倒计时 ${formatTime(ms)} · 点击取消"
+        floatingView?.text = "${formatTime(ms)} · 取消"
     }
 
     private fun removeFloatingWindow() {
