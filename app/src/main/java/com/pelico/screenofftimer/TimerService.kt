@@ -6,15 +6,18 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -23,8 +26,9 @@ import android.widget.TextView
 import kotlin.math.abs
 
 /**
- * 前台服务：持有 WakeLock 保持屏幕常亮，显示悬浮倒计时，
- * 到点后释放 WakeLock 并调用设备管理器熄屏。
+ * 前台服务：倒计时期间保持屏幕常亮，悬浮窗只显示时间。
+ * 悬浮窗单击暂停/继续，双击取消。
+ * 省电：按屏幕状态 + 系统灭屏超时退避刷新，灭屏时降到 60s 一次。
  */
 class TimerService : Service() {
 
@@ -33,6 +37,9 @@ class TimerService : Service() {
         private const val EXTRA_END_TIME = "end_time"
         private const val CHANNEL_ID = "screen_off_timer"
         private const val NOTIFICATION_ID = 1001
+        private const val DOUBLE_TAP_MS = 350L
+        private const val ACTIVE_REFRESH_MAX = 10_000L
+        private const val IDLE_REFRESH_MIN = 60_000L
 
         fun start(context: Context, endTime: Long) {
             val intent = Intent(context, TimerService::class.java).apply {
@@ -50,22 +57,51 @@ class TimerService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, TimerService::class.java))
         }
+
+        /** 从 Prefs 恢复（含暂停状态），不覆盖已有的暂停信息。 */
+        fun resume(context: Context) {
+            val intent = Intent(context, TimerService::class.java).apply { action = ACTION_START }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                @Suppress("DEPRECATION")
+                context.startService(intent)
+            }
+        }
     }
 
+    private lateinit var powerManager: PowerManager
     private lateinit var wakeLock: PowerManager.WakeLock
     private var endTime: Long = 0L
+    private var paused = false
+    private var remainingOnPause: Long = 0L
     private var floatingView: TextView? = null
     private var windowManager: WindowManager? = null
     private val handler = Handler(Looper.getMainLooper())
     private var tickRunnable: Runnable? = null
     private var notificationManager: NotificationManager? = null
     private var stopping = false
+    private var lastTapAt = 0L
+    private var singleTapRunnable: Runnable? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // 屏幕亮/灭时立即刷新一次并按新状态应用退避间隔
+            if (!paused) startTicker()
+            updateFloatingTime()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        powerManager = getSystemService(POWER_SERVICE) as PowerManager
         createChannel()
         acquireWakeLock()
+        registerReceiver(screenReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -73,17 +109,25 @@ class TimerService : Service() {
         if (incoming > 0L) {
             endTime = incoming
             Prefs.setEndTime(this, endTime)
+            paused = false
+            remainingOnPause = 0L
+            Prefs.setPaused(this, false, 0L)
         } else if (endTime <= 0L) {
             endTime = Prefs.getEndTime(this)
+            paused = Prefs.isPaused(this)
+            remainingOnPause = Prefs.getRemaining(this)
         }
-        if (endTime <= System.currentTimeMillis()) {
+
+        val remaining = if (paused) remainingOnPause else endTime - System.currentTimeMillis()
+        if (remaining <= 0L) {
             stopSelf()
             return START_NOT_STICKY
         }
+
         stopping = false
         startAsForeground()
         refreshFloatingWindow()
-        startTicker()
+        if (!paused) startTicker()
         return START_STICKY
     }
 
@@ -91,6 +135,11 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         tickRunnable?.let { handler.removeCallbacks(it) }
+        singleTapRunnable?.let { handler.removeCallbacks(it) }
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Exception) {
+        }
         removeFloatingWindow()
         releaseWakeLock()
         super.onDestroy()
@@ -98,10 +147,10 @@ class TimerService : Service() {
 
     // ---------- 屏幕常亮 ----------
     private fun acquireWakeLock() {
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        // 不用 ACQUIRE_CAUSES_WAKEUP：不主动把已灭的屏幕点亮，避免额外唤醒开销
         @Suppress("Deprecation")
-        wakeLock = pm.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK,
             "ScreenOffTimer::keep_awake"
         )
         if (!wakeLock.isHeld) wakeLock.acquire()
@@ -113,20 +162,43 @@ class TimerService : Service() {
         }
     }
 
-    // ---------- 倒计时 ----------
+    // ---------- 省电：退避刷新 ----------
+    /** 读取系统「休眠/灭屏时间」设置，读不到时按 30s 算。 */
+    private fun screenOffTimeoutMs(): Long = try {
+        Settings.System.getInt(
+            contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 30_000
+        ).toLong()
+    } catch (e: Settings.SettingNotFoundException) {
+        30_000L
+    }
+
+    /**
+     * 亮屏时按系统灭屏时间的一半刷新（5~10s）；
+     * 灭屏时退避到至少 60s——屏幕不可见，没必要让主线程和通知频繁动。
+     */
+    private fun nextRefreshDelay(): Long {
+        val timeout = screenOffTimeoutMs()
+        return if (powerManager.isInteractive) {
+            minOf(ACTIVE_REFRESH_MAX, maxOf(5_000L, timeout / 2))
+        } else {
+            maxOf(IDLE_REFRESH_MIN, timeout)
+        }
+    }
+
     private fun startTicker() {
         tickRunnable?.let { handler.removeCallbacks(it) }
         tickRunnable = object : Runnable {
             override fun run() {
+                if (paused) return
                 val remaining = endTime - System.currentTimeMillis()
                 if (remaining <= 0L) {
                     onTimeUp()
                     return
                 }
-                updateFloatingTime(remaining)
+                updateFloatingTime()
                 notify(remaining)
                 QuickTileService.refresh(this@TimerService)
-                handler.postDelayed(this, 1000L)
+                handler.postDelayed(this, nextRefreshDelay())
             }
         }
         handler.post(tickRunnable!!)
@@ -161,10 +233,13 @@ class TimerService : Service() {
         if (!Settings.canDrawOverlays(this)) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = TextView(this).apply {
-            textSize = 16f
+            textSize = 13f
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#C8000000"))
-            setPadding(28, 16, 28, 16)
+            // 暂停时换颜色提示，文字始终只有时间
+            setBackgroundColor(
+                Color.parseColor(if (paused) "#CC8D6E00" else "#C8000000")
+            )
+            setPadding(18, 10, 18, 10)
             gravity = Gravity.CENTER
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -212,10 +287,7 @@ class TimerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        Prefs.clear(this@TimerService)
-                        stopSelf()
-                    }
+                    if (!moved) onFloatingTap()
                     true
                 }
                 else -> false
@@ -225,14 +297,63 @@ class TimerService : Service() {
         try {
             windowManager?.addView(view, params)
             floatingView = view
-            updateFloatingTime(endTime - System.currentTimeMillis())
+            updateFloatingTime()
         } catch (e: Exception) {
             // 权限被撤销等异常时降级为仅通知栏显示
         }
     }
 
-    private fun updateFloatingTime(ms: Long) {
-        floatingView?.text = "${formatTime(ms)} · 取消"
+    /** 单击（延迟判定）暂停/继续，双击取消。 */
+    private fun onFloatingTap() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTapAt < DOUBLE_TAP_MS) {
+            singleTapRunnable?.let { handler.removeCallbacks(it) }
+            singleTapRunnable = null
+            lastTapAt = 0L
+            cancelTimer()
+        } else {
+            lastTapAt = now
+            singleTapRunnable = Runnable { togglePause() }
+            handler.postDelayed(singleTapRunnable, DOUBLE_TAP_MS)
+        }
+    }
+
+    private fun togglePause() {
+        val remaining = if (paused) {
+            remainingOnPause
+        } else {
+            (endTime - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+        if (remaining <= 0L) {
+            cancelTimer()
+            return
+        }
+        paused = !paused
+        remainingOnPause = remaining
+        if (paused) {
+            tickRunnable?.let { handler.removeCallbacks(it) }
+            Prefs.setPaused(this, true, remaining)
+        } else {
+            endTime = System.currentTimeMillis() + remaining
+            Prefs.setEndTime(this, endTime)
+            Prefs.setPaused(this, false, 0L)
+            startTicker()
+        }
+        refreshFloatingWindow()
+        notify(remaining)
+        QuickTileService.refresh(this)
+    }
+
+    private fun cancelTimer() {
+        Prefs.clear(this)
+        stopSelf()
+    }
+
+    private fun currentRemaining(): Long =
+        if (paused) remainingOnPause else endTime - System.currentTimeMillis()
+
+    private fun updateFloatingTime() {
+        floatingView?.text = formatTime(currentRemaining())
     }
 
     private fun removeFloatingWindow() {
@@ -269,7 +390,7 @@ class TimerService : Service() {
         }
         return builder
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("定时熄屏运行中")
+            .setContentTitle(if (paused) "定时熄屏已暂停" else "定时熄屏运行中")
             .setContentText("剩余 ${formatTime(remaining)}")
             .setContentIntent(pi)
             .setOngoing(true)
@@ -277,7 +398,7 @@ class TimerService : Service() {
     }
 
     private fun startAsForeground() {
-        startForeground(NOTIFICATION_ID, buildNotification(endTime - System.currentTimeMillis()))
+        startForeground(NOTIFICATION_ID, buildNotification(currentRemaining()))
     }
 
     private fun notify(remaining: Long) {
