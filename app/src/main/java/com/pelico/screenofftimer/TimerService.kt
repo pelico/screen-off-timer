@@ -33,6 +33,16 @@ import kotlin.math.abs
 class TimerService : Service() {
 
     companion object {
+        @Volatile
+        private var instance: TimerService? = null
+
+        fun isRunning(): Boolean = instance != null
+
+        /** 设置页改动外观后实时刷新悬浮窗。 */
+        fun applyFloatingStyle() {
+            instance?.applyFloatingStyleInternal()
+        }
+
         private const val ACTION_START = "com.pelico.screenofftimer.START"
         private const val EXTRA_END_TIME = "end_time"
         private const val CHANNEL_ID = "screen_off_timer"
@@ -94,6 +104,7 @@ class TimerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         powerManager = getSystemService(POWER_SERVICE) as PowerManager
         createChannel()
@@ -142,6 +153,7 @@ class TimerService : Service() {
         }
         removeFloatingWindow()
         releaseWakeLock()
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -235,10 +247,8 @@ class TimerService : Service() {
         val view = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.WHITE)
-            // 暂停时换颜色提示，文字始终只有时间
-            setBackgroundColor(
-                Color.parseColor(if (paused) "#CC8D6E00" else "#C8000000")
-            )
+            // 暂停时换颜色提示，文字始终只有时间；外观由设置页滑块决定
+            background = BubbleStyle.drawable(this@TimerService, paused)
             setPadding(18, 10, 18, 10)
             gravity = Gravity.CENTER
         }
@@ -256,8 +266,9 @@ class TimerService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 160
+            val dm = resources.displayMetrics
+            x = Prefs.getFloatX(this@TimerService).coerceIn(0, (dm.widthPixels - 64).coerceAtLeast(0))
+            y = Prefs.getFloatY(this@TimerService).coerceIn(0, (dm.heightPixels - 64).coerceAtLeast(0))
         }
 
         var downX = 0f
@@ -287,7 +298,11 @@ class TimerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) onFloatingTap()
+                    if (!moved) {
+                        onFloatingTap()
+                    } else {
+                        Prefs.setFloatPos(this@TimerService, params.x, params.y)
+                    }
                     true
                 }
                 else -> false
@@ -355,6 +370,10 @@ class TimerService : Service() {
 
     private fun updateFloatingTime() {
         floatingView?.text = formatTime(currentRemaining())
+    }
+
+    private fun applyFloatingStyleInternal() {
+        floatingView?.background = BubbleStyle.drawable(this, paused)
     }
 
     private fun removeFloatingWindow() {

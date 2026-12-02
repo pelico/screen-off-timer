@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -21,6 +22,13 @@ class MainActivity : Activity() {
     private lateinit var btnGrant: Button
     private lateinit var btnStart: Button
     private lateinit var btnCancel: Button
+    private lateinit var sbHue: SeekBar
+    private lateinit var sbAlpha: SeekBar
+    private lateinit var sbRadius: SeekBar
+    private lateinit var tvHueValue: TextView
+    private lateinit var tvAlphaValue: TextView
+    private lateinit var tvRadiusValue: TextView
+    private lateinit var tvPreview: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +39,15 @@ class MainActivity : Activity() {
         btnGrant = findViewById(R.id.btnGrant)
         btnStart = findViewById(R.id.btnStart)
         btnCancel = findViewById(R.id.btnCancel)
+        sbHue = findViewById(R.id.sbHue)
+        sbAlpha = findViewById(R.id.sbAlpha)
+        sbRadius = findViewById(R.id.sbRadius)
+        tvHueValue = findViewById(R.id.tvHueValue)
+        tvAlphaValue = findViewById(R.id.tvAlphaValue)
+        tvRadiusValue = findViewById(R.id.tvRadiusValue)
+        tvPreview = findViewById(R.id.tvPreview)
+
+        etMinutes.setText(Prefs.getLastMinutes(this).toString())
 
         listOf(
             R.id.btn15 to 15,
@@ -44,6 +61,7 @@ class MainActivity : Activity() {
         btnGrant.setOnClickListener { requestNextPermission() }
         btnStart.setOnClickListener { startTimer() }
         btnCancel.setOnClickListener { cancelTimer() }
+        setupAppearance()
     }
 
     override fun onResume() {
@@ -54,7 +72,8 @@ class MainActivity : Activity() {
         } else {
             Prefs.getEndTime(this) - System.currentTimeMillis()
         }
-        if (remaining > 0L) {
+        // Service 还活着时不要重复 start，否则悬浮窗会按固定坐标重建
+        if (remaining > 0L && !TimerService.isRunning()) {
             if (Prefs.isPaused(this)) {
                 TimerService.resume(this)
             } else {
@@ -63,6 +82,42 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- 悬浮窗外观 ----------
+    private fun setupAppearance() {
+        sbHue.progress = Prefs.getBubbleHue(this)
+        sbAlpha.progress = Prefs.getBubbleAlpha(this)
+        sbRadius.progress = Prefs.getBubbleRadius(this)
+
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                when (seekBar?.id) {
+                    R.id.sbHue -> Prefs.setBubbleHue(this@MainActivity, progress)
+                    R.id.sbAlpha -> Prefs.setBubbleAlpha(this@MainActivity, progress)
+                    R.id.sbRadius -> Prefs.setBubbleRadius(this@MainActivity, progress)
+                }
+                updateAppearanceLabels()
+                TimerService.applyFloatingStyle()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }
+        sbHue.setOnSeekBarChangeListener(listener)
+        sbAlpha.setOnSeekBarChangeListener(listener)
+        sbRadius.setOnSeekBarChangeListener(listener)
+        updateAppearanceLabels()
+    }
+
+    private fun updateAppearanceLabels() {
+        val hue = Prefs.getBubbleHue(this)
+        tvHueValue.text = "颜色：${if (hue == 0) "默认黑" else "色相 ${hue - 1}"}"
+        tvAlphaValue.text = "透明度：${Prefs.getBubbleAlpha(this) * 100 / 255}%"
+        tvRadiusValue.text = "圆角：${Prefs.getBubbleRadius(this)}"
+        tvPreview.background = BubbleStyle.drawable(this, false)
+    }
+
+    // ---------- 权限与计时 ----------
     private fun hasOverlay(): Boolean = Settings.canDrawOverlays(this)
 
     private fun isAdminActive(): Boolean {
