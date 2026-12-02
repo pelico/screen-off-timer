@@ -8,9 +8,13 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val endTime = Prefs.getEndTime(context)
-            if (endTime > System.currentTimeMillis()) {
-                TimerService.start(context, endTime)
+            if (Prefs.isPaused(context)) {
+                if (Prefs.getRemaining(context) > 0L) TimerService.resume(context)
+            } else {
+                val endTime = Prefs.getEndTime(context)
+                if (endTime > System.currentTimeMillis()) {
+                    TimerService.start(context, endTime)
+                }
             }
         }
     }
