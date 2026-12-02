@@ -40,6 +40,14 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "(^e: |error:|FAILED|What went wrong)" build.log | head -30 | while IFS= read -r line; do
+            line="${line//%/%25}"
+            echo "::error::$line"
+          done
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
