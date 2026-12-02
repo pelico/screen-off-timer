@@ -2,97 +2,183 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#FFF4F6F9"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="8dp"
+            android:layout_marginTop="8dp"
             android:text="定时熄屏"
-            android:textSize="26sp"
+            android:textColor="#FF263238"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="28dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="22dp"
             android:text="设定时长后保持屏幕常亮，到点自动熄屏"
-            android:textColor="#666666"
-            android:textSize="14sp" />
+            android:textColor="#FF78909C"
+            android:textSize="13sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="倒计时时长（分钟）"
-            android:textSize="16sp" />
-
-        <EditText
-            android:id="@+id/etMinutes"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:importantForAutofill="no"
-            android:inputType="number"
-            android:text="45"
-            android:textSize="22sp" />
-
+        <!-- 时长设置卡片 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:background="@drawable/bg_card"
+            android:elevation="2dp"
+            android:orientation="vertical">
 
-            <Button android:id="@+id/btn15" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="15" />
-            <Button android:id="@+id/btn30" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="30" />
-            <Button android:id="@+id/btn45" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="45" />
-            <Button android:id="@+id/btn60" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="60" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="倒计时时长（分钟）"
+                android:textColor="#FF37474F"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etMinutes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:text="45"
+                android:textColor="#FF263238"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btn15"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:minHeight="0dp"
+                    android:text="15 分"
+                    android:textColor="#FF455A64"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btn30"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:minHeight="0dp"
+                    android:text="30 分"
+                    android:textColor="#FF455A64"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btn45"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:minHeight="0dp"
+                    android:text="45 分"
+                    android:textColor="#FF455A64"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btn60"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:minHeight="0dp"
+                    android:text="60 分"
+                    android:textColor="#FF455A64"
+                    android:textSize="13sp" />
+            </LinearLayout>
         </LinearLayout>
 
+        <!-- 状态卡片 -->
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:elevation="2dp"
+            android:lineSpacingExtra="5dp"
             android:text="权限检查中…"
-            android:textColor="#444444"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btnGrant"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="授予必要权限" />
+            android:textColor="#FF455A64"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btnStart"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_btn_primary"
+            android:minHeight="0dp"
             android:text="开始计时"
-            android:textSize="18sp" />
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnCancel"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="取消计时" />
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnGrant"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_secondary"
+                android:minHeight="0dp"
+                android:text="授予权限"
+                android:textColor="#FF455A64"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnCancel"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_secondary"
+                android:minHeight="0dp"
+                android:text="取消计时"
+                android:textColor="#FF455A64"
+                android:textSize="14sp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="说明：\n1. 首次使用需授权「悬浮窗」和「设备管理器」，并允许通知。\n2. 设备需设置锁屏密码/PIN，否则无法自动熄屏。\n3. 计时期间屏幕保持常亮，悬浮窗显示剩余时间，可拖动。\n4. 到点自动释放常亮锁并熄屏；也可点悬浮窗上的「取消」提前结束。"
-            android:textColor="#666666"
-            android:textSize="13sp" />
+            android:layout_marginTop="22dp"
+            android:layout_marginBottom="8dp"
+            android:lineSpacingExtra="4dp"
+            android:text="说明：\n1. 首次使用点「授予权限」，依次激活设备管理器、开悬浮窗、允许通知。\n2. 设备需设置锁屏密码/PIN，否则无法自动熄屏。\n3. 计时期间屏幕保持常亮；悬浮窗只显示时间，单击暂停/继续，双击取消。\n4. 下拉控制中心可添加「定时熄屏」磁贴，一键开始/取消。"
+            android:textColor="#FF90A4AE"
+            android:textSize="12sp" />
 
     </LinearLayout>
 </ScrollView>
