@@ -313,8 +313,9 @@ class TimerService : Service() {
             cancelTimer()
         } else {
             lastTapAt = now
-            singleTapRunnable = Runnable { togglePause() }
-            handler.postDelayed(singleTapRunnable, DOUBLE_TAP_MS)
+            val r = Runnable { togglePause() }
+            singleTapRunnable = r
+            handler.postDelayed(r, DOUBLE_TAP_MS)
         }
     }
 
