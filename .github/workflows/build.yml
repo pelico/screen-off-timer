@@ -7,6 +7,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -54,3 +57,15 @@ jobs:
           name: screen-off-timer-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to Release
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y >/dev/null 2>&1 || true
+          git tag -d latest >/dev/null 2>&1 || true
+          git push --delete origin latest >/dev/null 2>&1 || true
+          gh release create latest app/build/outputs/apk/debug/*.apk \
+            --title "Screen Off Timer - 最新调试版" \
+            --notes "由 GitHub Actions 自动构建。手机浏览器打开本页，点击 app-debug.apk 即可下载安装（需允许安装未知来源应用）。"
