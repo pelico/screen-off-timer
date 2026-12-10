@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.PowerManager
 import android.provider.Telephony
 import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.DeviceMeta
 import com.pelico.screenofftimer.core.DingTalk
 import com.pelico.screenofftimer.core.SmsFilter
 import com.pelico.screenofftimer.core.SmsQueue
@@ -43,7 +44,12 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = messages.first().originatingAddress ?: "unknown"
         val body = messages.joinToString("") { it.displayMessageBody.orEmpty() }
         val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-        val content = "📩 新短信\n来自：$sender\n时间：$time\n\n$body"
+        val meta = DeviceMeta.line(context)
+        val content = buildString {
+            append("📩 新短信\n来自：$sender\n时间：$time\n\n$body")
+            // 用户在设置页勾选的设备状态（电量 / 网络 / 屏幕），跟着消息一起发
+            if (meta.isNotEmpty()) append("\n\n$meta")
+        }
 
         DebugLog.d("sms from $sender, len=${body.length}")
 

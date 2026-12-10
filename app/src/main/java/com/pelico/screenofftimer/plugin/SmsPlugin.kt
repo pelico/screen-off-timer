@@ -2,7 +2,6 @@ package com.pelico.screenofftimer.plugin
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.method.HideReturnsTransformationMethod
@@ -17,6 +16,7 @@ import android.widget.Toast
 import com.pelico.screenofftimer.Prefs
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.DeviceMeta
 import com.pelico.screenofftimer.core.DingTalk
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.Plugin
@@ -54,39 +54,12 @@ class SmsPlugin : Plugin {
         box.addView(statusBox)
 
         // ── 开关 ──
-        val switchRow = Ui.row(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = Ui.dp(context, 8) }
+        swEnable = Ui.toggleRow(
+            context, box, "启用转发", "收到短信即时推送到钉钉群",
+            checked = Prefs.getSmsEnabled(context), bold = true
+        ) { checked ->
+            if (!suppressSwitch) onToggle(checked)
         }
-        val switchTexts = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        switchTexts.addView(TextView(context).apply {
-            text = "启用转发"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(Ui.INK)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        switchTexts.addView(TextView(context).apply {
-            text = "收到短信即时推送到钉钉群"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Ui.INK3)
-            setPadding(0, Ui.dp(context, 2), 0, 0)
-        })
-        switchRow.addView(switchTexts)
-        swEnable = Switch(context).apply {
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()))
-            trackTintList = ColorStateList(states, intArrayOf(Ui.ACCENT, 0xFFDCE3EA.toInt()))
-            setOnCheckedChangeListener { _, checked ->
-                if (suppressSwitch) return@setOnCheckedChangeListener
-                onToggle(checked)
-            }
-        }
-        switchRow.addView(swEnable)
-        box.addView(switchRow)
 
         // ── 通道配置 ──
         val cardConfig = Ui.card(context).apply {
@@ -161,6 +134,50 @@ class SmsPlugin : Plugin {
         btnRow.addView(btnTest)
         cardConfig.addView(btnRow)
         box.addView(cardConfig)
+
+        // ── 消息附加信息 ──
+        val cardMeta = Ui.card(context)
+        cardMeta.addView(TextView(context).apply {
+            text = "附加信息"
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Ui.INK2)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        cardMeta.addView(Ui.hint(context, "选中项附在短信后面一起推送，发送时实时读取"))
+
+        fun separator() {
+            cardMeta.addView(View(context).apply {
+                setBackgroundColor(0x14000000)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(context, 1)
+                )
+            })
+        }
+
+        Ui.toggleRow(
+            context, cardMeta, "电池电量", "含是否在充电",
+            checked = Prefs.getSmsMetaBattery(context)
+        ) { on ->
+            Prefs.setSmsMetaBattery(context, on)
+            DebugLog.i("sms meta battery=$on")
+        }
+        separator()
+        Ui.toggleRow(
+            context, cardMeta, "网络状态", "WiFi / 移动数据 / 离线",
+            checked = Prefs.getSmsMetaNetwork(context)
+        ) { on ->
+            Prefs.setSmsMetaNetwork(context, on)
+            DebugLog.i("sms meta network=$on")
+        }
+        separator()
+        Ui.toggleRow(
+            context, cardMeta, "屏幕状态", "亮屏 / 息屏",
+            checked = Prefs.getSmsMetaScreen(context)
+        ) { on ->
+            Prefs.setSmsMetaScreen(context, on)
+            DebugLog.i("sms meta screen=$on")
+        }
+        box.addView(cardMeta)
 
         // ── 过滤 ──
         val cardFilter = Ui.card(context)
@@ -301,8 +318,12 @@ class SmsPlugin : Plugin {
         Toast.makeText(ctx, "发送中…", Toast.LENGTH_SHORT).show()
         val act = activity
         thread {
-            val error = DingTalk.send(webhook, etSecret.text.toString(),
-                "短信转发测试\n配置成功后，新收到的短信将实时推送到本群。")
+            val meta = DeviceMeta.line(ctx)
+            val body = buildString {
+                append("短信转发测试\n配置成功后，新收到的短信将实时推送到本群。")
+                if (meta.isNotEmpty()) append("\n\n$meta")
+            }
+            val error = DingTalk.send(webhook, etSecret.text.toString(), body)
             act?.runOnUiThread {
                 if (error == null) {
                     DebugLog.i("sms test sent ok")

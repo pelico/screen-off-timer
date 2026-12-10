@@ -22,6 +22,9 @@ object Prefs {
     private const val KEY_SMS_QUEUE = "sms_queue"
     private const val KEY_SMS_FILTER_NUMBERS = "sms_filter_numbers"
     private const val KEY_SMS_FILTER_KEYWORDS = "sms_filter_keywords"
+    private const val KEY_SMS_META_BATTERY = "sms_meta_battery"
+    private const val KEY_SMS_META_NETWORK = "sms_meta_network"
+    private const val KEY_SMS_META_SCREEN = "sms_meta_screen"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -121,6 +124,25 @@ object Prefs {
 
     fun setSmsFilterKeywords(context: Context, keywords: String) {
         prefs(context).edit().putString(KEY_SMS_FILTER_KEYWORDS, keywords.trim()).apply()
+    }
+
+    // ---------- 消息附加信息（随短信一起推送，逐项开关） ----------
+    fun getSmsMetaBattery(context: Context): Boolean = prefs(context).getBoolean(KEY_SMS_META_BATTERY, true)
+
+    fun setSmsMetaBattery(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SMS_META_BATTERY, on).apply()
+    }
+
+    fun getSmsMetaNetwork(context: Context): Boolean = prefs(context).getBoolean(KEY_SMS_META_NETWORK, true)
+
+    fun setSmsMetaNetwork(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SMS_META_NETWORK, on).apply()
+    }
+
+    fun getSmsMetaScreen(context: Context): Boolean = prefs(context).getBoolean(KEY_SMS_META_SCREEN, false)
+
+    fun setSmsMetaScreen(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SMS_META_SCREEN, on).apply()
     }
 }
 

@@ -198,6 +198,59 @@ object Ui {
         )
     }
 
+    /**
+     * 开关行：左侧标题与说明，右侧 Switch。样式统一在这里，避免每处重写 tint。
+     * 返回 Switch，方便外部在载入配置时静默回填。
+     */
+    fun toggleRow(
+        context: Context,
+        parent: LinearLayout,
+        title: String,
+        desc: String? = null,
+        checked: Boolean,
+        bold: Boolean = false,
+        onChange: (Boolean) -> Unit
+    ): android.widget.Switch {
+        val container = row(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(context, 6); bottomMargin = dp(context, 6) }
+        }
+        val texts = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        texts.addView(TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bold) 16f else 14f)
+            setTextColor(INK)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        })
+        if (desc != null) {
+            texts.addView(TextView(context).apply {
+                text = desc
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(INK3)
+                setPadding(0, dp(context, 2), 0, 0)
+            })
+        }
+        container.addView(texts)
+        val sw = android.widget.Switch(context).apply {
+            isChecked = checked
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = android.content.res.ColorStateList(
+                states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
+            )
+            trackTintList = android.content.res.ColorStateList(
+                states, intArrayOf(ACCENT, 0xFFDCE3EA.toInt())
+            )
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
+        container.addView(sw)
+        parent.addView(container)
+        return sw
+    }
+
     /** 折叠块：默认收起，点标题展开。长篇说明走这里，默认界面保持干净。 */
     fun collapsible(
         context: Context,
