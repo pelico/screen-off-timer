@@ -12,6 +12,7 @@ import com.pelico.screenofftimer.core.Ui
 import com.pelico.screenofftimer.plugin.PlaceholderPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
+import com.pelico.screenofftimer.plugin.SmsPlugin
 
 /** 标签栏容器：只负责注册插件、切页、转发生命周期。 */
 class MainActivity : Activity() {
@@ -54,15 +55,7 @@ class MainActivity : Activity() {
     private fun registerPlugins() {
         if (PluginRegistry.all().isNotEmpty()) return
         PluginRegistry.register(ScreenOffPlugin())
-        PluginRegistry.register(
-            PlaceholderPlugin(
-                "sms", "短信转发",
-                "把收到的短信实时转发到钉钉群机器人。\n\n" +
-                        "设计要点：静态注册 SMS_RECEIVED（系统广播唤醒，无需常驻即可收到），" +
-                        "收到后取短暂 WakeLock 完成网络上报再释放；" +
-                        "前台服务 + 忽略电池优化保证 Doze 下网络可达。"
-            )
-        )
+        PluginRegistry.register(SmsPlugin())
         PluginRegistry.register(
             PlaceholderPlugin(
                 "location", "定位上报",

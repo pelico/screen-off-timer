@@ -16,6 +16,9 @@ object Prefs {
     private const val KEY_BUBBLE_HUE = "bubble_hue"
     private const val KEY_BUBBLE_ALPHA = "bubble_alpha"
     private const val KEY_BUBBLE_RADIUS = "bubble_radius"
+    private const val KEY_SMS_ENABLED = "sms_enabled"
+    private const val KEY_SMS_WEBHOOK = "sms_webhook"
+    private const val KEY_SMS_SECRET = "sms_secret"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -76,6 +79,25 @@ object Prefs {
 
     fun setBubbleRadius(context: Context, radius: Int) {
         prefs(context).edit().putInt(KEY_BUBBLE_RADIUS, radius).apply()
+    }
+
+    // ---------- 短信转发 ----------
+    fun getSmsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SMS_ENABLED, false)
+
+    fun setSmsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SMS_ENABLED, enabled).apply()
+    }
+
+    fun getSmsWebhook(context: Context): String = prefs(context).getString(KEY_SMS_WEBHOOK, "").orEmpty()
+
+    fun setSmsWebhook(context: Context, webhook: String) {
+        prefs(context).edit().putString(KEY_SMS_WEBHOOK, webhook.trim()).apply()
+    }
+
+    fun getSmsSecret(context: Context): String = prefs(context).getString(KEY_SMS_SECRET, "").orEmpty()
+
+    fun setSmsSecret(context: Context, secret: String) {
+        prefs(context).edit().putString(KEY_SMS_SECRET, secret.trim()).apply()
     }
 }
 

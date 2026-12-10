@@ -1,0 +1,67 @@
+package com.pelico.screenofftimer
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Telephony
+import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.DingTalk
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/**
+ * 短信转发：SMS_RECEIVED 是 Android 8+ 隐式广播豁免，静态注册即可被系统唤醒。
+ * 收到后取短暂 WakeLock 完成 webhook 上报，发完即释放，不常驻。
+ */
+class SmsReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        DebugLog.init(context.applicationContext)
+        if (!Prefs.getSmsEnabled(context)) {
+            DebugLog.d("sms received, plugin disabled, skip")
+            return
+        }
+        val webhook = Prefs.getSmsWebhook(context)
+        if (webhook.isBlank()) {
+            DebugLog.w("sms received but webhook empty, skip")
+            return
+        }
+        val secret = Prefs.getSmsSecret(context)
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        if (messages.isEmpty()) {
+            DebugLog.w("sms received but no messages parsed")
+            return
+        }
+        // 同一条长短信会拆成多个 pdu，拼接后作为一条转发
+        val sender = messages.first().originatingAddress ?: "unknown"
+        val body = messages.joinToString("") { it.displayMessageBody.orEmpty() }
+        val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+        val content = "📩 新短信\n来自：$sender\n时间：$time\n\n$body"
+
+        DebugLog.i("sms from $sender, len=${body.length}, forwarding")
+
+        val pending = goAsync()
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreenOffTimer:sms")
+        wl.acquire(30_000L)
+        thread {
+            try {
+                val error = DingTalk.send(webhook, secret, content)
+                if (error == null) {
+                    DebugLog.i("sms forwarded: sender=$sender")
+                } else {
+                    DebugLog.e("sms forward failed: $error")
+                }
+            } catch (t: Throwable) {
+                DebugLog.e("sms forward crashed", t)
+            } finally {
+                try { wl.release() } catch (_: Exception) {}
+                pending.finish()
+            }
+        }
+    }
+}
