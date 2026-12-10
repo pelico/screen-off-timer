@@ -1,6 +1,7 @@
 package com.pelico.screenofftimer
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -49,7 +50,7 @@ class MainActivity : Activity() {
             tabBar.addView(btn)
         }
 
-        switchTo(PluginRegistry.all().first().id)
+        switchTo(PluginRegistry.all().first().id, notifyResume = false)
     }
 
     private fun registerPlugins() {
@@ -75,7 +76,7 @@ class MainActivity : Activity() {
         PluginRegistry.register(SettingsPlugin())
     }
 
-    private fun switchTo(id: String) {
+    private fun switchTo(id: String, notifyResume: Boolean = true) {
         val plugin: Plugin = PluginRegistry.get(id) ?: return
         currentId = id
         container.removeAllViews()
@@ -84,9 +85,12 @@ class MainActivity : Activity() {
         for (i in 0 until tabBar.childCount) {
             val btn = tabBar.getChildAt(i) as Button
             val isCurrent = PluginRegistry.all().getOrNull(i)?.id == id
-            btn.alpha = if (isCurrent) 1f else 0.55f
+            btn.alpha = if (isCurrent) 1f else 0.65f
+            btn.setTextColor(if (isCurrent) 0xFF1565C0.toInt() else 0xFF78909C.toInt())
+            btn.setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
         }
-        plugin.onResume()
+        // 首屏由 Activity.onResume 统一触发，避免同一次进入调两遍
+        if (notifyResume) plugin.onResume()
     }
 
     override fun onResume() {

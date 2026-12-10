@@ -26,7 +26,7 @@ object DebugLog {
 
     fun e(msg: String, throwable: Throwable? = null) = write("E", msg, throwable)
 
-    private fun write(level: String, msg: String, t: Throwable?) {
+    private fun write(level: String, msg: String, t: Throwable?): Unit = synchronized(this) {
         val line = "${fmt.format(Date())} $level/$TAG $msg"
         when (level) {
             "D" -> Log.d(TAG, msg, t)
@@ -34,13 +34,17 @@ object DebugLog {
             "W" -> Log.w(TAG, msg, t)
             else -> Log.e(TAG, msg, t)
         }
-        val file = logFile ?: return
+        val file = logFile ?: return@synchronized
         try {
             val detail = t?.let { "\n" + it.stackTraceToString() }.orEmpty()
             file.appendText(line + detail + "\n")
             if (file.length() > MAX_BYTES) {
-                val kept = file.readText().takeLast(MAX_BYTES / 2)
-                file.writeText(kept)
+                // 按行截断，保留后半段完整行，避免切出半个字符/半行
+                val lines = file.readLines()
+                if (lines.size > 2) {
+                    val kept = lines.takeLast(lines.size / 2)
+                    file.writeText(kept.joinToString("\n", postfix = "\n"))
+                }
             }
         } catch (_: Exception) {
         }
