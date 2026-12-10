@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciVersionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.pelico.screenofftimer"
     compileSdk = 34
@@ -11,12 +13,25 @@ android {
         applicationId = "com.pelico.screenofftimer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = ciVersionCode
+        versionName = "1.$ciVersionCode"
+    }
+
+    signingConfigs {
+        create("appKey") {
+            storeFile = rootProject.file("signing/release.jks")
+            storePassword = "android"
+            keyAlias = "screenoff"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("appKey")
+        }
         release {
+            signingConfig = signingConfigs.getByName("appKey")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
