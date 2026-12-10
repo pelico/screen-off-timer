@@ -151,6 +151,10 @@ class SmsPlugin : Plugin {
         cardHelp.addView(Ui.body(context,
             "① 应用启动管理：设为「手动管理」，自启动 / 关联启动 / 后台活动三项全开，否则锁屏后进程会被杀。\n" +
             "② 验证码安全保护：系统信息 app 会拦截通知类短信给第三方应用。到 信息 → 更多 → 设置 → 高级 关闭「验证码安全保护」，否则银行/验证码类短信转发不到。"))
+        cardHelp.addView(Ui.section(context, "不要清理后台"))
+        cardHelp.addView(Ui.body(context,
+            "在最近任务里划掉本应用或「一键清理」会强制停止它，短信将完全收不到转发（系统级限制，任何应用都无法对抗）。\n" +
+            "建议：最近任务里下拉本应用卡片选择「锁定」，清理就不会杀它；万一被清理，重新打开一次本应用即自动恢复转发。"))
         box.addView(cardHelp)
 
         loadConfig()
