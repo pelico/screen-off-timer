@@ -188,7 +188,7 @@ class SmsPlugin : Plugin {
         val act = activity
         thread {
             val error = DingTalk.send(webhook, etSecret.text.toString(),
-                "✅ 短信转发测试消息\n配置成功后，新收到的短信将实时推送到本群。")
+                "\u2705 短信转发测试消息\n配置成功后，新收到的短信将实时推送到本群。")
             act?.runOnUiThread {
                 if (error == null) {
                     DebugLog.i("sms test sent ok")
@@ -217,10 +217,10 @@ class SmsPlugin : Plugin {
         val webhookOk = Prefs.getSmsWebhook(ctx).isNotBlank()
         val battery = KeepAlive.isIgnoringBatteryOptimizations(ctx)
         tvStatus.text = listOf(
-            "短信权限：${if (perm) "已授权 ✅" else "未授权 ❌"}",
-            "Webhook：${if (webhookOk) "已配置 ✅" else "未配置 ❌"}",
-            "转发开关：${if (enabled && perm && webhookOk) "已启用 ✅" else if (enabled) "未生效（权限或配置不全）⚠️" else "未启用"}",
-            "电池白名单：${if (battery) "已忽略优化 ✅" else "未开启（可选）}"
+            "短信权限：${if (perm) "已授权 \u2705" else "未授权 \u274c"}",
+            "Webhook：${if (webhookOk) "已配置 \u2705" else "未配置 \u274c"}",
+            "转发开关：${if (enabled && perm && webhookOk) "已启用 \u2705" else if (enabled) "未生效（权限或配置不全）\u26a0\ufe0f" else "未启用"}",
+            "电池白名单：${if (battery) "已忽略优化 \u2705" else "未开启（可选）"}"
         ).joinToString("\n")
     }
 }
