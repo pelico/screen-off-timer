@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -66,6 +68,8 @@ class SmsPlugin : Plugin {
             minLines = 2
             background = context.getDrawable(R.drawable.bg_input)
             setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 12), Ui.dp(context, 10))
+            // 默认密文显示，防止旁人窥屏泄露 webhook
+            transformationMethod = PasswordTransformationMethod.getInstance()
         }
         cardConfig.addView(etWebhook)
 
@@ -77,8 +81,25 @@ class SmsPlugin : Plugin {
             minLines = 1
             background = context.getDrawable(R.drawable.bg_input)
             setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 12), Ui.dp(context, 10))
+            transformationMethod = PasswordTransformationMethod.getInstance()
         }
         cardConfig.addView(etSecret)
+
+        // 明文/密文切换
+        var showPlain = false
+        val btnReveal = Ui.btn(context, "👁 显示明文")
+        btnReveal.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = Ui.dp(context, 8) }
+        btnReveal.setOnClickListener {
+            showPlain = !showPlain
+            val tm = if (showPlain) HideReturnsTransformationMethod.getInstance()
+            else PasswordTransformationMethod.getInstance()
+            etWebhook.transformationMethod = tm
+            etSecret.transformationMethod = tm
+            btnReveal.text = if (showPlain) "🙈 隐藏为密文" else "👁 显示明文"
+        }
+        cardConfig.addView(btnReveal)
 
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
