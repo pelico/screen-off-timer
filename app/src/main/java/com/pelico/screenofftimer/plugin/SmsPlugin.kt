@@ -19,6 +19,7 @@ import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DingTalk
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.Plugin
+import com.pelico.screenofftimer.core.SmsFilter
 import com.pelico.screenofftimer.core.SmsQueue
 import com.pelico.screenofftimer.core.Ui
 import kotlin.concurrent.thread
@@ -31,6 +32,8 @@ class SmsPlugin : Plugin {
     private var activity: Activity? = null
     private lateinit var etWebhook: EditText
     private lateinit var etSecret: EditText
+    private lateinit var etFilterNum: EditText
+    private lateinit var etFilterKw: EditText
     private lateinit var swEnable: Switch
     private lateinit var tvStatus: TextView
     private var suppressSwitch = false
@@ -119,6 +122,31 @@ class SmsPlugin : Plugin {
             btnRow.addView(btn)
         }
         cardConfig.addView(btnRow)
+
+        // 过滤规则卡
+        cardConfig.addView(Ui.section(context, "转发过滤（可选）"))
+        cardConfig.addView(Ui.body(context,
+            "两个条件都留空 = 全部转发；任一填写即生效；都填 = 必须同时满足。保存配置后生效。"))
+        cardConfig.addView(Ui.subtitle(context, "号码白名单（支持换行/逗号分隔多个）"))
+        etFilterNum = EditText(context).apply {
+            hint = "如：10086\n13800138000\n留空 = 不限号码"
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            setSingleLine(false)
+            minLines = 2
+            background = context.getDrawable(R.drawable.bg_input)
+            setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 12), Ui.dp(context, 10))
+        }
+        cardConfig.addView(etFilterNum)
+        cardConfig.addView(Ui.subtitle(context, "内容关键词（包含任一即转发）"))
+        etFilterKw = EditText(context).apply {
+            hint = "如：验证码, 余额\n留空 = 不限内容"
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            setSingleLine(false)
+            minLines = 2
+            background = context.getDrawable(R.drawable.bg_input)
+            setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 12), Ui.dp(context, 10))
+        }
+        cardConfig.addView(etFilterKw)
         box.addView(cardConfig)
 
         // 保活引导卡
@@ -209,6 +237,8 @@ class SmsPlugin : Plugin {
         val ctx = activity ?: return
         Prefs.setSmsWebhook(ctx, etWebhook.text.toString())
         Prefs.setSmsSecret(ctx, etSecret.text.toString())
+        Prefs.setSmsFilterNumbers(ctx, etFilterNum.text.toString())
+        Prefs.setSmsFilterKeywords(ctx, etFilterKw.text.toString())
         DebugLog.i("sms config saved")
         Toast.makeText(ctx, "已保存", Toast.LENGTH_SHORT).show()
     }
@@ -242,6 +272,8 @@ class SmsPlugin : Plugin {
         val ctx = activity ?: return
         etWebhook.setText(Prefs.getSmsWebhook(ctx))
         etSecret.setText(Prefs.getSmsSecret(ctx))
+        etFilterNum.setText(Prefs.getSmsFilterNumbers(ctx))
+        etFilterKw.setText(Prefs.getSmsFilterKeywords(ctx))
         suppressSwitch = true
         swEnable.isChecked = Prefs.getSmsEnabled(ctx)
         suppressSwitch = false
@@ -254,10 +286,13 @@ class SmsPlugin : Plugin {
         val webhookOk = Prefs.getSmsWebhook(ctx).isNotBlank()
         val battery = KeepAlive.isIgnoringBatteryOptimizations(ctx)
         val backlog = SmsQueue.size(ctx)
+        val filterOn = SmsFilter.split(Prefs.getSmsFilterNumbers(ctx)).isNotEmpty() ||
+                SmsFilter.split(Prefs.getSmsFilterKeywords(ctx)).isNotEmpty()
         tvStatus.text = listOf(
             "短信权限：${if (perm) "已授权 ✅" else "未授权 ❌"}",
             "Webhook：${if (webhookOk) "已配置 ✅" else "未配置 ❌"}",
             "转发开关：${if (enabled && perm && webhookOk) "已启用 ✅" else if (enabled) "未生效（权限或配置不全）⚠️" else "未启用"}",
+            "过滤规则：${if (filterOn) "已设置" else "未设置（转发全部）"}",
             "电池白名单：${if (battery) "已忽略优化 ✅" else "未开启（可选）"}",
             "待补发：${if (backlog > 0) "$backlog 条（网络恢复后自动补发）⚠️" else "无 ✅"}"
         ).joinToString("\n")

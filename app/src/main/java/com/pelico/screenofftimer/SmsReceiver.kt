@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Telephony
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DingTalk
+import com.pelico.screenofftimer.core.SmsFilter
 import com.pelico.screenofftimer.core.SmsQueue
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,6 +46,13 @@ class SmsReceiver : BroadcastReceiver() {
         val content = "📩 新短信\n来自：$sender\n时间：$time\n\n$body"
 
         DebugLog.i("sms from $sender, len=${body.length}, forwarding")
+
+        // 过滤规则：号码白名单 / 内容关键词，留空不过滤，都填须同时满足
+        if (!SmsFilter.matches(sender, body,
+                Prefs.getSmsFilterNumbers(context), Prefs.getSmsFilterKeywords(context))) {
+            DebugLog.i("sms filtered out: sender=$sender, len=${body.length}")
+            return
+        }
 
         val pending = goAsync()
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager

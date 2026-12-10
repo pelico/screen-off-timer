@@ -20,6 +20,8 @@ object Prefs {
     private const val KEY_SMS_WEBHOOK = "sms_webhook"
     private const val KEY_SMS_SECRET = "sms_secret"
     private const val KEY_SMS_QUEUE = "sms_queue"
+    private const val KEY_SMS_FILTER_NUMBERS = "sms_filter_numbers"
+    private const val KEY_SMS_FILTER_KEYWORDS = "sms_filter_keywords"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -106,6 +108,19 @@ object Prefs {
 
     fun setSmsQueue(context: Context, queue: String) {
         prefs(context).edit().putString(KEY_SMS_QUEUE, queue).apply()
+    }
+
+    // ---------- 短信转发过滤规则（留空=不过滤） ----------
+    fun getSmsFilterNumbers(context: Context): String = prefs(context).getString(KEY_SMS_FILTER_NUMBERS, "").orEmpty()
+
+    fun setSmsFilterNumbers(context: Context, numbers: String) {
+        prefs(context).edit().putString(KEY_SMS_FILTER_NUMBERS, numbers.trim()).apply()
+    }
+
+    fun getSmsFilterKeywords(context: Context): String = prefs(context).getString(KEY_SMS_FILTER_KEYWORDS, "").orEmpty()
+
+    fun setSmsFilterKeywords(context: Context, keywords: String) {
+        prefs(context).edit().putString(KEY_SMS_FILTER_KEYWORDS, keywords.trim()).apply()
     }
 }
 
