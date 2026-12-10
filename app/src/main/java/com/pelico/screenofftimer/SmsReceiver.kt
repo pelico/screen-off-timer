@@ -45,7 +45,7 @@ class SmsReceiver : BroadcastReceiver() {
         val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         val content = "📩 新短信\n来自：$sender\n时间：$time\n\n$body"
 
-        DebugLog.i("sms from $sender, len=${body.length}, forwarding")
+        DebugLog.d("sms from $sender, len=${body.length}")
 
         // 过滤规则：号码白名单 / 内容关键词，留空不过滤，都填须同时满足
         if (!SmsFilter.matches(sender, body,
@@ -53,6 +53,7 @@ class SmsReceiver : BroadcastReceiver() {
             DebugLog.i("sms filtered out: sender=$sender, len=${body.length}")
             return
         }
+        DebugLog.i("sms accepted: sender=$sender, forwarding")
 
         val pending = goAsync()
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager

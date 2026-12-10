@@ -32,13 +32,14 @@ class QuickTileService : TileService() {
             return
         }
 
-        if (Prefs.isPaused(this)) {
+        val pausedRemaining = Prefs.getRemaining(this)
+        if (Prefs.isPaused(this) && pausedRemaining > 0L) {
             // 暂停中 → 继续
-            val endTime = System.currentTimeMillis() + Prefs.getRemaining(this)
+            val endTime = System.currentTimeMillis() + pausedRemaining
             Prefs.setEndTime(this, endTime)
             Prefs.setPaused(this, false, 0L)
             TimerService.start(this, endTime)
-        } else if (Prefs.getEndTime(this) > System.currentTimeMillis()) {
+        } else if (!Prefs.isPaused(this) && Prefs.getEndTime(this) > System.currentTimeMillis()) {
             // 运行中 → 取消
             Prefs.clear(this)
             TimerService.stop(this)
