@@ -109,6 +109,12 @@ class SmsPlugin : Plugin {
             KeepAlive.guide(ctx, KeepAlive.Item("忽略电池优化", "", true, true))
         }
         cardKeep.addView(btnBattery)
+        val btnAutoStart = Ui.btn(context, "厂商自启动管理")
+        btnAutoStart.setOnClickListener {
+            val ctx = activity ?: return@setOnClickListener
+            KeepAlive.guide(ctx, KeepAlive.Item("厂商自启动 / 后台运行", "", false, true))
+        }
+        cardKeep.addView(btnAutoStart)
         box.addView(cardKeep)
 
         // 使用说明
@@ -119,6 +125,10 @@ class SmsPlugin : Plugin {
             "2. 安全设置勾选「加签」，记下 SEC 开头的密钥（或选「自定义关键词」，消息含该关键词即放行）。\n" +
             "3. 复制 Webhook 地址填入上方，点「发送测试」，群里收到消息即打通。\n" +
             "4. 打开顶部开关启用转发。所有配置只存在本机。"))
+        cardHelp.addView(Ui.section(context, "荣耀 / 华为用户注意"))
+        cardHelp.addView(Ui.body(context,
+            "① 应用启动管理：设为「手动管理」，自启动 / 关联启动 / 后台活动三项全开，否则锁屏后进程会被杀。\n" +
+            "② 验证码安全保护：系统信息 app 会拦截通知类短信给第三方应用。到 信息 → 更多 → 设置 → 高级 关闭「验证码安全保护」，否则银行/验证码类短信转发不到。"))
         box.addView(cardHelp)
 
         loadConfig()
@@ -188,7 +198,7 @@ class SmsPlugin : Plugin {
         val act = activity
         thread {
             val error = DingTalk.send(webhook, etSecret.text.toString(),
-                "\u2705 短信转发测试消息\n配置成功后，新收到的短信将实时推送到本群。")
+                "✅ 短信转发测试消息\n配置成功后，新收到的短信将实时推送到本群。")
             act?.runOnUiThread {
                 if (error == null) {
                     DebugLog.i("sms test sent ok")
@@ -217,10 +227,10 @@ class SmsPlugin : Plugin {
         val webhookOk = Prefs.getSmsWebhook(ctx).isNotBlank()
         val battery = KeepAlive.isIgnoringBatteryOptimizations(ctx)
         tvStatus.text = listOf(
-            "短信权限：${if (perm) "已授权 \u2705" else "未授权 \u274c"}",
-            "Webhook：${if (webhookOk) "已配置 \u2705" else "未配置 \u274c"}",
-            "转发开关：${if (enabled && perm && webhookOk) "已启用 \u2705" else if (enabled) "未生效（权限或配置不全）\u26a0\ufe0f" else "未启用"}",
-            "电池白名单：${if (battery) "已忽略优化 \u2705" else "未开启（可选）"}"
+            "短信权限：${if (perm) "已授权 ✅" else "未授权 ❌"}",
+            "Webhook：${if (webhookOk) "已配置 ✅" else "未配置 ❌"}",
+            "转发开关：${if (enabled && perm && webhookOk) "已启用 ✅" else if (enabled) "未生效（权限或配置不全）⚠️" else "未启用"}",
+            "电池白名单：${if (battery) "已忽略优化 ✅" else "未开启（可选）"}"
         ).joinToString("\n")
     }
 }
