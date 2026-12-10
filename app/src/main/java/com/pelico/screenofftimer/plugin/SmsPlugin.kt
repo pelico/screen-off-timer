@@ -19,6 +19,7 @@ import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DingTalk
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.Plugin
+import com.pelico.screenofftimer.core.SmsQueue
 import com.pelico.screenofftimer.core.Ui
 import kotlin.concurrent.thread
 
@@ -159,6 +160,7 @@ class SmsPlugin : Plugin {
 
     override fun onResume() {
         refreshStatus()
+        activity?.let { SmsQueue.drain(it) }
     }
 
     private fun hasSmsPermission(ctx: Context): Boolean =
@@ -247,11 +249,13 @@ class SmsPlugin : Plugin {
         val enabled = Prefs.getSmsEnabled(ctx)
         val webhookOk = Prefs.getSmsWebhook(ctx).isNotBlank()
         val battery = KeepAlive.isIgnoringBatteryOptimizations(ctx)
+        val backlog = SmsQueue.size(ctx)
         tvStatus.text = listOf(
             "短信权限：${if (perm) "已授权 ✅" else "未授权 ❌"}",
             "Webhook：${if (webhookOk) "已配置 ✅" else "未配置 ❌"}",
             "转发开关：${if (enabled && perm && webhookOk) "已启用 ✅" else if (enabled) "未生效（权限或配置不全）⚠️" else "未启用"}",
-            "电池白名单：${if (battery) "已忽略优化 ✅" else "未开启（可选）"}"
+            "电池白名单：${if (battery) "已忽略优化 ✅" else "未开启（可选）"}",
+            "待补发：${if (backlog > 0) "$backlog 条（网络恢复后自动补发）⚠️" else "无 ✅"}"
         ).joinToString("\n")
     }
 }
