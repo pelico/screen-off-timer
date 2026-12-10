@@ -89,6 +89,11 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setPadding(0, Ui.dp(this@MainActivity, 3), 0, Ui.dp(this@MainActivity, 1))
             isClickable = true
+            // 原生点按水波纹，避免点标签没反馈
+            val out = TypedValue()
+            if (theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)) {
+                setBackgroundResource(out.resourceId)
+            }
             setOnClickListener {
                 if (pager.currentIndex != index) pager.setCurrent(index)
             }

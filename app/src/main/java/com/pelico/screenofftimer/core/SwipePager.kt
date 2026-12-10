@@ -8,15 +8,15 @@ import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import kotlin.math.abs
 
 /**
  * 极简横向翻页容器（零依赖，替代 ViewPager）。
  *
- * 每个页位是一个占位 FrameLayout，真正内容由外部按需填充 —— 既做懒加载，
- * 也让插件无需感知翻页机制。只在横向手势明确压过纵向时才拦截，
- * 因此页面里的 ScrollView / EditText 垂直滚动与文字选择都不受影响。
+ * 每页是一个占满窗口的 FrameLayout 占位，真正的页面内容由外部按需填进来 ——
+ * 既做懒加载，也让插件不感知翻页机制。各页由 onLayout 依次横向排列，
+ * 整体靠自身 scrollX 位移，因此不会出现子容器宽度被 AT_MOST 压缩的问题。
+ * 只在横向手势明确压过纵向时才拦截，页面内的 ScrollView / EditText 不受影响。
  */
 class SwipePager @JvmOverloads constructor(
     context: Context,
@@ -24,7 +24,6 @@ class SwipePager @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private val strip = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val holders = mutableListOf<FrameLayout>()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity
@@ -42,22 +41,19 @@ class SwipePager @JvmOverloads constructor(
     private var downY = 0f
     private var lastX = 0f
 
-    init {
-        addView(strip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-    }
-
     fun setUpPages(count: Int) {
-        holders.forEach { strip.removeView(it) }
+        removeAllViews()
         holders.clear()
         repeat(count) {
             val holder = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(width, LayoutParams.MATCH_PARENT)
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             }
             holders.add(holder)
-            strip.addView(holder)
+            addView(holder)
         }
         currentIndex = 0
-        post { scrollTo(0, 0) }
+        scrollTo(0, 0)
+        requestLayout()
     }
 
     fun pageHolder(index: Int): FrameLayout? = holders.getOrNull(index)
@@ -67,15 +63,15 @@ class SwipePager @JvmOverloads constructor(
         settle(index, animate)
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // 各页横向平铺，一页一个屏宽
+        holders.forEachIndexed { index, child ->
+            child.layout(index * width, 0, (index + 1) * width, height)
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        holders.forEach { holder ->
-            val lp = holder.layoutParams as? LinearLayout.LayoutParams ?: return@forEach
-            if (lp.width != w) {
-                lp.width = w
-                holder.layoutParams = lp
-            }
-        }
         scrollTo(currentIndex * w, 0)
     }
 

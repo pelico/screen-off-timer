@@ -33,6 +33,7 @@ class ScreenOffPlugin : Plugin {
     private var activity: Activity? = null
     private lateinit var etMinutes: EditText
     private lateinit var statusBox: LinearLayout
+    private lateinit var btnStart: Button
     private lateinit var btnCancel: Button
 
     override fun createView(context: Context): View {
@@ -40,6 +41,7 @@ class ScreenOffPlugin : Plugin {
         val v = LayoutInflater.from(context).inflate(R.layout.fragment_screenoff, null)
         etMinutes = v.findViewById(R.id.etMinutes)
         statusBox = v.findViewById(R.id.statusBox)
+        btnStart = v.findViewById(R.id.btnStart)
         btnCancel = v.findViewById(R.id.btnCancel)
 
         etMinutes.setText(Prefs.getLastMinutes(context).toString())
@@ -52,8 +54,7 @@ class ScreenOffPlugin : Plugin {
                 }
             }
 
-        v.findViewById<Button>(R.id.btnStart).setOnClickListener { startTimer() }
-        btnCancel.setOnClickListener { cancelTimer() }
+        btnStart.setOnClickListener { startTimer() }        btnCancel.setOnClickListener { cancelTimer() }
         setupAppearance(v)
 
         // 长说明收进折叠块，默认界面只留状态和操作
@@ -252,6 +253,7 @@ class ScreenOffPlugin : Plugin {
 
         btnCancel.isEnabled = running
         btnCancel.setTextColor(if (running) Ui.INK2 else Ui.INK3)
+        btnStart.text = if (running) "重新计时" else "开始计时"
     }
 
     private fun format(ms: Long): String {
