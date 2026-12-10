@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import com.pelico.screenofftimer.core.DebugLog
 import kotlin.math.abs
 
 /**
@@ -104,6 +105,8 @@ class TimerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.init(applicationContext)
+        DebugLog.i("TimerService onCreate")
         instance = this
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         powerManager = getSystemService(POWER_SERVICE) as PowerManager
@@ -219,6 +222,7 @@ class TimerService : Service() {
     private fun onTimeUp() {
         if (stopping) return
         stopping = true
+        DebugLog.i("timer time up, locking screen")
         releaseWakeLock()
         removeFloatingWindow()
         lockScreen()

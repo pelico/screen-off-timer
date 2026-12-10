@@ -1,0 +1,210 @@
+package com.pelico.screenofftimer.plugin
+
+import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import com.pelico.screenofftimer.Prefs
+import com.pelico.screenofftimer.R
+import com.pelico.screenofftimer.ScreenOffAdmin
+import com.pelico.screenofftimer.TimerService
+import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.Plugin
+
+/** 第一个插件：定时熄屏。逻辑沿用原 MainActivity，迁到插件页。 */
+class ScreenOffPlugin : Plugin {
+    override val id = "screenoff"
+    override val title = "熄屏"
+
+    private var activity: Activity? = null
+    private var view: View? = null
+    private lateinit var etMinutes: EditText
+    private lateinit var tvStatus: TextView
+
+    override fun createView(context: Context): View {
+        activity = context as? Activity
+        val v = LayoutInflater.from(context).inflate(R.layout.fragment_screenoff, null)
+        view = v
+        etMinutes = v.findViewById(R.id.etMinutes)
+        tvStatus = v.findViewById(R.id.tvStatus)
+
+        etMinutes.setText(Prefs.getLastMinutes(context).toString())
+
+        listOf(R.id.btn15 to 15, R.id.btn30 to 30, R.id.btn45 to 45, R.id.btn60 to 60)
+            .forEach { (id, minutes) ->
+                v.findViewById<Button>(id).setOnClickListener {
+                    etMinutes.setText(minutes.toString())
+                }
+            }
+
+        v.findViewById<Button>(R.id.btnGrant).setOnClickListener { requestNextPermission() }
+        v.findViewById<Button>(R.id.btnStart).setOnClickListener { startTimer() }
+        v.findViewById<Button>(R.id.btnCancel).setOnClickListener { cancelTimer() }
+        setupAppearance(v)
+        DebugLog.i("ScreenOffPlugin view created")
+        return v
+    }
+
+    override fun onResume() {
+        val ctx = activity ?: return
+        updateStatus()
+        val remaining = if (Prefs.isPaused(ctx)) {
+            Prefs.getRemaining(ctx)
+        } else {
+            Prefs.getEndTime(ctx) - System.currentTimeMillis()
+        }
+        if (remaining > 0L && !TimerService.isRunning()) {
+            if (Prefs.isPaused(ctx)) TimerService.resume(ctx)
+            else TimerService.start(ctx, Prefs.getEndTime(ctx))
+        }
+    }
+
+    private fun setupAppearance(v: View) {
+        val ctx = activity ?: return
+        val sbHue = v.findViewById<SeekBar>(R.id.sbHue)
+        val sbAlpha = v.findViewById<SeekBar>(R.id.sbAlpha)
+        val sbRadius = v.findViewById<SeekBar>(R.id.sbRadius)
+        val tvHue = v.findViewById<TextView>(R.id.tvHueValue)
+        val tvAlpha = v.findViewById<TextView>(R.id.tvAlphaValue)
+        val tvRadius = v.findViewById<TextView>(R.id.tvRadiusValue)
+        val tvPreview = v.findViewById<TextView>(R.id.tvPreview)
+
+        sbHue.progress = Prefs.getBubbleHue(ctx)
+        sbAlpha.progress = Prefs.getBubbleAlpha(ctx)
+        sbRadius.progress = Prefs.getBubbleRadius(ctx)
+
+        fun refreshLabels() {
+            val hue = Prefs.getBubbleHue(ctx)
+            tvHue.text = "颜色：${if (hue == 0) "默认黑" else "色相 ${hue - 1}"}"
+            tvAlpha.text = "透明度：${Prefs.getBubbleAlpha(ctx) * 100 / 255}%"
+            tvRadius.text = "圆角：${Prefs.getBubbleRadius(ctx)}"
+            tvPreview.background = com.pelico.screenofftimer.BubbleStyle.drawable(ctx, false)
+        }
+
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                when (seekBar?.id) {
+                    R.id.sbHue -> Prefs.setBubbleHue(ctx, progress)
+                    R.id.sbAlpha -> Prefs.setBubbleAlpha(ctx, progress)
+                    R.id.sbRadius -> Prefs.setBubbleRadius(ctx, progress)
+                }
+                refreshLabels()
+                TimerService.applyFloatingStyle()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }
+        sbHue.setOnSeekBarChangeListener(listener)
+        sbAlpha.setOnSeekBarChangeListener(listener)
+        sbRadius.setOnSeekBarChangeListener(listener)
+        refreshLabels()
+    }
+
+    private fun hasOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+
+    private fun isAdminActive(ctx: Context): Boolean {
+        val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        return dpm.isAdminActive(ComponentName(ctx, ScreenOffAdmin::class.java))
+    }
+
+    private fun hasNotification(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+        } else true
+
+    private fun requestNextPermission() {
+        val ctx = activity ?: return
+        when {
+            !isAdminActive(ctx) -> {
+                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(
+                        DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                        ComponentName(ctx, ScreenOffAdmin::class.java)
+                    )
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "需要设备管理器权限，才能在倒计时结束时自动熄屏"
+                    )
+                }
+                ctx.startActivity(intent)
+            }
+            !hasOverlay(ctx) -> ctx.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+            )
+            !hasNotification(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                ctx.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+            else -> Toast.makeText(ctx, "权限已全部就绪", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startTimer() {
+        val ctx = activity ?: return
+        val minutes = etMinutes.text.toString().toLongOrNull() ?: 45L
+        if (minutes <= 0L) {
+            Toast.makeText(ctx, "请输入大于 0 的分钟数", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val endTime = System.currentTimeMillis() + minutes * 60_000L
+        Prefs.setLastMinutes(ctx, minutes)
+        Prefs.setPaused(ctx, false, 0L)
+        Prefs.setEndTime(ctx, endTime)
+        TimerService.start(ctx, endTime)
+        DebugLog.i("timer started: $minutes min, end=$endTime")
+        Toast.makeText(ctx, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()
+        updateStatus()
+    }
+
+    private fun cancelTimer() {
+        val ctx = activity ?: return
+        Prefs.clear(ctx)
+        TimerService.stop(ctx)
+        DebugLog.i("timer cancelled by user")
+        Toast.makeText(ctx, "已取消", Toast.LENGTH_SHORT).show()
+        updateStatus()
+    }
+
+    private fun updateStatus() {
+        val ctx = activity ?: return
+        val adminOk = isAdminActive(ctx)
+        val overlayOk = hasOverlay(ctx)
+        val notifOk = hasNotification(ctx)
+        val paused = Prefs.isPaused(ctx)
+        val remaining = if (paused) Prefs.getRemaining(ctx)
+        else Prefs.getEndTime(ctx) - System.currentTimeMillis()
+        val running = remaining > 0L
+        val status = when {
+            !running -> "未运行"
+            paused -> "已暂停（剩余 ${format(remaining)}）"
+            else -> "运行中（剩余 ${format(remaining)}）"
+        }
+        val lines = listOf(
+            "设备管理器（熄屏必需）：${if (adminOk) "已授权 ✅" else "未授权 ❌"}",
+            "悬浮窗（显示倒计时）：${if (overlayOk) "已授权 ✅" else "未授权 ❌"}",
+            "通知（显示运行状态）：${if (notifOk) "已授权 ✅" else "未授权 ❌"}",
+            "计时状态：$status"
+        )
+        tvStatus.text = lines.joinToString("\n")
+        view?.findViewById<Button>(R.id.btnStart)?.isEnabled = adminOk
+    }
+
+    private fun format(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        return "%02d:%02d".format(total / 60, total % 60)
+    }
+}

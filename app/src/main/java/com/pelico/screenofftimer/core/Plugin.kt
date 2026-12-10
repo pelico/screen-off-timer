@@ -1,0 +1,19 @@
+package com.pelico.screenofftimer.core
+
+import android.content.Context
+import android.view.View
+
+/**
+ * 功能插件：一个插件对应标签栏里的一页，自行负责构建视图与生命周期。
+ * 后续新功能（短信转发、定位上报、未接转发）只需实现本接口并注册。
+ */
+interface Plugin {
+    val id: String
+    val title: String
+
+    /** 构建该插件的页面视图，context 为 Activity。 */
+    fun createView(context: Context): View
+
+    fun onResume() {}
+    fun onPause() {}
+}
