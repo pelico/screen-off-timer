@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.provider.Telephony
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DingTalk
+import com.pelico.screenofftimer.core.SmsQueue
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -15,6 +16,7 @@ import kotlin.concurrent.thread
 /**
  * 短信转发：SMS_RECEIVED 是 Android 8+ 隐式广播豁免，静态注册即可被系统唤醒。
  * 收到后取短暂 WakeLock 完成 webhook 上报，发完即释放，不常驻。
+ * 发送失败自动入 SmsQueue，等下一条短信 / 开机 / 打开 App 时补发。
  */
 class SmsReceiver : BroadcastReceiver() {
 
@@ -53,11 +55,15 @@ class SmsReceiver : BroadcastReceiver() {
                 val error = DingTalk.send(webhook, secret, content)
                 if (error == null) {
                     DebugLog.i("sms forwarded: sender=$sender")
+                    // 顺手补发之前积压的失败消息
+                    SmsQueue.drainBlocking(context)
                 } else {
                     DebugLog.e("sms forward failed: $error")
+                    SmsQueue.enqueue(context, content)
                 }
             } catch (t: Throwable) {
                 DebugLog.e("sms forward crashed", t)
+                SmsQueue.enqueue(context, content)
             } finally {
                 try { wl.release() } catch (_: Exception) {}
                 pending.finish()

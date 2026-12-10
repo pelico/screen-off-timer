@@ -19,6 +19,7 @@ object Prefs {
     private const val KEY_SMS_ENABLED = "sms_enabled"
     private const val KEY_SMS_WEBHOOK = "sms_webhook"
     private const val KEY_SMS_SECRET = "sms_secret"
+    private const val KEY_SMS_QUEUE = "sms_queue"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -98,6 +99,13 @@ object Prefs {
 
     fun setSmsSecret(context: Context, secret: String) {
         prefs(context).edit().putString(KEY_SMS_SECRET, secret.trim()).apply()
+    }
+
+    // ---------- 短信转发失败重试队列（JSON 数组字符串） ----------
+    fun getSmsQueue(context: Context): String = prefs(context).getString(KEY_SMS_QUEUE, "[]").orEmpty()
+
+    fun setSmsQueue(context: Context, queue: String) {
+        prefs(context).edit().putString(KEY_SMS_QUEUE, queue).apply()
     }
 }
 
