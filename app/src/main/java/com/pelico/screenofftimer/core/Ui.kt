@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.pelico.screenofftimer.R
 
 /** 纯代码构建视图的小工具，避免为每页建 XML。 */
 object Ui {

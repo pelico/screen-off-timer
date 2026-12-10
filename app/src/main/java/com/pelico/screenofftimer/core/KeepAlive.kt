@@ -83,6 +83,7 @@ object KeepAlive {
                 true
             } else {
                 openAppDetails(context)
+                true
             }
         }
         "忽略电池优化" -> {
