@@ -224,7 +224,7 @@ class SmsPlugin : Plugin {
             Toast.makeText(ctx, "请先填写 Webhook 地址并保存", Toast.LENGTH_SHORT).show()
             return
         }
-        saveConfig()
+        saveConfig(silent = true)
         Prefs.setSmsEnabled(ctx, true)
         DebugLog.i("sms forwarding enabled")
         if (!KeepAlive.isIgnoringBatteryOptimizations(ctx)) {
@@ -233,19 +233,19 @@ class SmsPlugin : Plugin {
         refreshStatus()
     }
 
-    private fun saveConfig() {
+    private fun saveConfig(silent: Boolean = false) {
         val ctx = activity ?: return
         Prefs.setSmsWebhook(ctx, etWebhook.text.toString())
         Prefs.setSmsSecret(ctx, etSecret.text.toString())
         Prefs.setSmsFilterNumbers(ctx, etFilterNum.text.toString())
         Prefs.setSmsFilterKeywords(ctx, etFilterKw.text.toString())
         DebugLog.i("sms config saved")
-        Toast.makeText(ctx, "已保存", Toast.LENGTH_SHORT).show()
+        if (!silent) Toast.makeText(ctx, "已保存", Toast.LENGTH_SHORT).show()
     }
 
     private fun sendTest() {
         val ctx = activity ?: return
-        saveConfig()
+        saveConfig(silent = true)
         val webhook = etWebhook.text.toString()
         if (webhook.isBlank()) {
             Toast.makeText(ctx, "请先填写 Webhook 地址", Toast.LENGTH_SHORT).show()
