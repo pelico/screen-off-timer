@@ -2,24 +2,36 @@ package com.pelico.screenofftimer
 
 import android.app.Activity
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.PluginRegistry
+import com.pelico.screenofftimer.core.SwipePager
 import com.pelico.screenofftimer.core.Ui
 import com.pelico.screenofftimer.plugin.PlaceholderPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
 import com.pelico.screenofftimer.plugin.SmsPlugin
 
-/** 标签栏容器：只负责注册插件、切页、转发生命周期。 */
+/**
+ * 容器：底部标签 + 横向手势翻页。
+ * 只管三件事 —— 注册插件、按需创建页面、转发生命周期；不掺业务逻辑。
+ */
 class MainActivity : Activity() {
 
-    private lateinit var container: LinearLayout
+    private val plugins: List<Plugin> get() = PluginRegistry.all()
+
+    private lateinit var pager: SwipePager
     private lateinit var tabBar: LinearLayout
+    private val labels = mutableListOf<TextView>()
+    private val dots = mutableListOf<View>()
     private val views = mutableMapOf<String, View>()
     private var currentId = ""
 
@@ -29,28 +41,17 @@ class MainActivity : Activity() {
         DebugLog.i("MainActivity onCreate")
 
         registerPlugins()
-
         setContentView(R.layout.activity_main)
-        container = findViewById(R.id.pluginContainer)
+        pager = findViewById(R.id.pager)
         tabBar = findViewById(R.id.tabBar)
 
-        PluginRegistry.all().forEach { plugin ->
-            val btn = Button(this).apply {
-                text = plugin.title
-                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@MainActivity, 44), 1f).apply {
-                    marginStart = Ui.dp(this@MainActivity, 3)
-                    marginEnd = Ui.dp(this@MainActivity, 3)
-                }
-                isAllCaps = false
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
-                background = resources.getDrawable(R.drawable.bg_btn_secondary)
-                setTextColor(0xFF455A64.toInt())
-                setOnClickListener { switchTo(plugin.id) }
-            }
-            tabBar.addView(btn)
-        }
+        pager.setUpPages(plugins.size)
+        plugins.forEachIndexed { index, plugin -> tabBar.addView(buildTab(plugin, index)) }
 
-        switchTo(PluginRegistry.all().first().id, notifyResume = false)
+        pager.onPageChanged = { index -> applyPage(index, notifyResume = true) }
+
+        applyPage(0, notifyResume = false)
+        DebugLog.i("pager ready, ${plugins.size} pages")
     }
 
     private fun registerPlugins() {
@@ -58,39 +59,87 @@ class MainActivity : Activity() {
         PluginRegistry.register(ScreenOffPlugin())
         PluginRegistry.register(SmsPlugin())
         PluginRegistry.register(
-            PlaceholderPlugin(
-                "location", "定位上报",
-                "按周期或事件上报设备位置。\n\n" +
-                        "依赖后台定位权限与前台服务类型声明，" +
-                        "需单独申请 ACCESS_FINE_LOCATION 并处理 Android 10+ 的后台定位权限。默认关闭。"
-            )
+            PlaceholderPlugin("location", "定位上报", "定位", "按周期或事件上报设备位置。")
         )
         PluginRegistry.register(
-            PlaceholderPlugin(
-                "missed", "未接来电",
-                "未接来电到来时转发提醒到钉钉。\n\n" +
-                        "依赖 READ_CALL_LOG / 通话状态监听，" +
-                        "与短信转发共用同一前台服务和网络上报通道。默认关闭。"
-            )
+            PlaceholderPlugin("missed", "未接来电", "来电", "未接来电时转发提醒到钉钉。")
         )
         PluginRegistry.register(SettingsPlugin())
     }
 
-    private fun switchTo(id: String, notifyResume: Boolean = true) {
-        val plugin: Plugin = PluginRegistry.get(id) ?: return
-        currentId = id
-        container.removeAllViews()
-        val v = views.getOrPut(id) { plugin.createView(this) }
-        container.addView(v)
-        for (i in 0 until tabBar.childCount) {
-            val btn = tabBar.getChildAt(i) as Button
-            val isCurrent = PluginRegistry.all().getOrNull(i)?.id == id
-            btn.alpha = if (isCurrent) 1f else 0.65f
-            btn.setTextColor(if (isCurrent) 0xFF1565C0.toInt() else 0xFF78909C.toInt())
-            btn.setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+    /** 底部标签项：文字 + 选中圆点。 */
+    private fun buildTab(plugin: Plugin, index: Int): View {
+        val label = TextView(this).apply {
+            text = plugin.tabTitle
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
         }
-        // 首屏由 Activity.onResume 统一触发，避免同一次进入调两遍
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Ui.ACCENT)
+            }
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 4), Ui.dp(this@MainActivity, 4))
+                .apply { topMargin = Ui.dp(this@MainActivity, 5) }
+            alpha = 0f
+        }
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, Ui.dp(this@MainActivity, 3), 0, Ui.dp(this@MainActivity, 1))
+            isClickable = true
+            setOnClickListener {
+                if (pager.currentIndex != index) pager.setCurrent(index)
+            }
+        }
+        item.addView(label)
+        item.addView(dot)
+        labels.add(label)
+        dots.add(dot)
+        return item
+    }
+
+    /** 落定到某一页：填内容（懒加载）、刷新标签、通知插件。 */
+    private fun applyPage(index: Int, notifyResume: Boolean) {
+        val plugin = plugins.getOrNull(index) ?: return
+        if (currentId.isNotBlank() && currentId != plugin.id) {
+            PluginRegistry.get(currentId)?.onPause()
+        }
+        currentId = plugin.id
+
+        ensurePage(index)
+        // 预建左右邻居，滑动过程中不会露出空白
+        ensurePage(index - 1)
+        ensurePage(index + 1)
+
         if (notifyResume) plugin.onResume()
+        updateTabs(index)
+    }
+
+    private fun ensurePage(index: Int) {
+        val plugin = plugins.getOrNull(index) ?: return
+        if (views.containsKey(plugin.id)) return
+        val holder: FrameLayout = pager.pageHolder(index) ?: return
+        val content = plugin.createView(this)
+        views[plugin.id] = content
+        holder.addView(
+            content,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    private fun updateTabs(index: Int) {
+        labels.forEachIndexed { i, label ->
+            val on = i == index
+            label.setTextColor(if (on) Ui.ACCENT else Ui.INK3)
+            label.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+        dots.forEachIndexed { i, dot ->
+            dot.animate().alpha(if (i == index) 1f else 0f).setDuration(140).start()
+        }
     }
 
     override fun onResume() {

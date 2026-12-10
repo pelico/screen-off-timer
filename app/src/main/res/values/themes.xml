@@ -1,3 +1,9 @@
 <resources>
-    <style name="Theme.ScreenOffTimer" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ScreenOffTimer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#FF1976D2</item>
+        <item name="android:colorPrimary">#FF1976D2</item>
+        <item name="android:statusBarColor">#FFF6F7F9</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFF6F7F9</item>
+    </style>
 </resources>

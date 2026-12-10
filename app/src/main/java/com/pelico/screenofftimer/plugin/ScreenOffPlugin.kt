@@ -13,6 +13,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -22,21 +23,24 @@ import com.pelico.screenofftimer.ScreenOffAdmin
 import com.pelico.screenofftimer.TimerService
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.Plugin
+import com.pelico.screenofftimer.core.Ui
 
-/** 第一个插件：定时熄屏。逻辑沿用原 MainActivity，迁到插件页。 */
+/** 定时熄屏插件：设为前台服务 + 设备管理器锁屏 + 悬浮窗倒计时。 */
 class ScreenOffPlugin : Plugin {
     override val id = "screenoff"
     override val title = "熄屏"
 
     private var activity: Activity? = null
     private lateinit var etMinutes: EditText
-    private lateinit var tvStatus: TextView
+    private lateinit var statusBox: LinearLayout
+    private lateinit var btnCancel: Button
 
     override fun createView(context: Context): View {
         activity = context as? Activity
         val v = LayoutInflater.from(context).inflate(R.layout.fragment_screenoff, null)
         etMinutes = v.findViewById(R.id.etMinutes)
-        tvStatus = v.findViewById(R.id.tvStatus)
+        statusBox = v.findViewById(R.id.statusBox)
+        btnCancel = v.findViewById(R.id.btnCancel)
 
         etMinutes.setText(Prefs.getLastMinutes(context).toString())
 
@@ -44,13 +48,23 @@ class ScreenOffPlugin : Plugin {
             .forEach { (id, minutes) ->
                 v.findViewById<Button>(id).setOnClickListener {
                     etMinutes.setText(minutes.toString())
+                    etMinutes.setSelection(etMinutes.text.length)
                 }
             }
 
-        v.findViewById<Button>(R.id.btnGrant).setOnClickListener { requestNextPermission() }
         v.findViewById<Button>(R.id.btnStart).setOnClickListener { startTimer() }
-        v.findViewById<Button>(R.id.btnCancel).setOnClickListener { cancelTimer() }
+        btnCancel.setOnClickListener { cancelTimer() }
         setupAppearance(v)
+
+        // 长说明收进折叠块，默认界面只留状态和操作
+        val box = v.findViewById<LinearLayout>(R.id.contentBox)
+        Ui.collapsible(context, box, "使用说明") { c ->
+            c.addView(Ui.body(context,
+                "首次使用点状态行右侧的「去开启」，依次激活设备管理器、悬浮窗、通知权限。\n" +
+                        "设备需设置锁屏密码或 PIN，否则系统无法锁屏。\n" +
+                        "计时期间屏幕保持常亮；悬浮窗单击暂停 / 继续，双击取消。\n" +
+                        "下拉控制中心可添加「定时熄屏」磁贴，一键开始或取消。"))
+        }
         DebugLog.i("ScreenOffPlugin view created")
         return v
     }
@@ -86,9 +100,9 @@ class ScreenOffPlugin : Plugin {
 
         fun refreshLabels() {
             val hue = Prefs.getBubbleHue(ctx)
-            tvHue.text = "颜色：${if (hue == 0) "默认黑" else "色相 ${hue - 1}"}"
-            tvAlpha.text = "透明度：${Prefs.getBubbleAlpha(ctx) * 100 / 255}%"
-            tvRadius.text = "圆角：${Prefs.getBubbleRadius(ctx)}"
+            tvHue.text = if (hue == 0) "默认黑" else "色相 $hue"
+            tvAlpha.text = "${Prefs.getBubbleAlpha(ctx) * 100 / 255}%"
+            tvRadius.text = "${Prefs.getBubbleRadius(ctx)}"
             tvPreview.background = com.pelico.screenofftimer.BubbleStyle.drawable(ctx, false)
         }
 
@@ -172,7 +186,7 @@ class ScreenOffPlugin : Plugin {
         TimerService.start(ctx, endTime)
         DebugLog.i("timer started: $minutes min, end=$endTime")
         if (!Settings.canDrawOverlays(ctx)) {
-            Toast.makeText(ctx, "未授予悬浮窗权限，倒计时只在通知栏显示；点「一键授权」补开", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "悬浮窗权限未开，倒计时只在通知栏显示", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(ctx, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()
         }
@@ -188,6 +202,10 @@ class ScreenOffPlugin : Plugin {
         updateStatus()
     }
 
+    /**
+     * 状态区只有两行：一行结论 + 一行补充。
+     * 原先四条「xxx：已授权 ✅」的清单式罗列改成缺什么说什么。
+     */
     private fun updateStatus() {
         val ctx = activity ?: return
         val adminOk = isAdminActive(ctx)
@@ -197,18 +215,43 @@ class ScreenOffPlugin : Plugin {
         val remaining = if (paused) Prefs.getRemaining(ctx)
         else Prefs.getEndTime(ctx) - System.currentTimeMillis()
         val running = remaining > 0L
-        val status = when {
-            !running -> "未运行"
-            paused -> "已暂停（剩余 ${format(remaining)}）"
-            else -> "运行中（剩余 ${format(remaining)}）"
+
+        val missing = buildList {
+            if (!adminOk) add("设备管理器")
+            if (!overlayOk) add("悬浮窗")
+            if (!notifOk) add("通知")
         }
-        val lines = listOf(
-            "设备管理器（熄屏必需）：${if (adminOk) "已授权 ✅" else "未授权 ❌"}",
-            "悬浮窗（显示倒计时）：${if (overlayOk) "已授权 ✅" else "未授权 ❌"}",
-            "通知（显示运行状态）：${if (notifOk) "已授权 ✅" else "未授权 ❌"}",
-            "计时状态：$status"
+
+        statusBox.removeAllViews()
+
+        val (head, color) = when {
+            running && paused -> "已暂停 · 剩余 ${format(remaining)}" to Ui.WARN
+            running -> "运行中 · 剩余 ${format(remaining)}" to Ui.OK
+            missing.isNotEmpty() -> "待授权" to Ui.WARN
+            else -> "未运行" to Ui.OFF
+        }
+        statusBox.addView(
+            Ui.statusLine(
+                context = ctx,
+                text = head,
+                color = color,
+                action = if (missing.isEmpty()) null else "去开启",
+                onClick = { requestNextPermission() }
+            )
         )
-        tvStatus.text = lines.joinToString("\n")
+        statusBox.addView(
+            Ui.hint(
+                ctx,
+                when {
+                    missing.isNotEmpty() -> "还差 ${missing.joinToString("、")}"
+                    running -> "屏幕保持常亮，到点自动熄屏"
+                    else -> "权限已就绪，设好时长后开始"
+                }
+            )
+        )
+
+        btnCancel.isEnabled = running
+        btnCancel.setTextColor(if (running) Ui.INK2 else Ui.INK3)
     }
 
     private fun format(ms: Long): String {

@@ -11,6 +11,9 @@ interface Plugin {
     val id: String
     val title: String
 
+    /** 底部标签用的短名，默认与 title 一致。 */
+    val tabTitle: String get() = title
+
     /** 构建该插件的页面视图，context 为 Activity。 */
     fun createView(context: Context): View
 

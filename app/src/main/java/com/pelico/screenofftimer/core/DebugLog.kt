@@ -57,6 +57,13 @@ object DebugLog {
         ""
     }
 
+    /** 日志字节数，用于界面轻量展示（不读文件内容）。 */
+    fun sizeBytes(): Long = try {
+        logFile?.length() ?: 0L
+    } catch (_: Exception) {
+        0L
+    }
+
     fun clear() {
         try {
             logFile?.writeText("")
