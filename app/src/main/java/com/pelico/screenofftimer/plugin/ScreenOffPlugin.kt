@@ -29,14 +29,12 @@ class ScreenOffPlugin : Plugin {
     override val title = "熄屏"
 
     private var activity: Activity? = null
-    private var view: View? = null
     private lateinit var etMinutes: EditText
     private lateinit var tvStatus: TextView
 
     override fun createView(context: Context): View {
         activity = context as? Activity
         val v = LayoutInflater.from(context).inflate(R.layout.fragment_screenoff, null)
-        view = v
         etMinutes = v.findViewById(R.id.etMinutes)
         tvStatus = v.findViewById(R.id.tvStatus)
 
@@ -156,6 +154,12 @@ class ScreenOffPlugin : Plugin {
 
     private fun startTimer() {
         val ctx = activity ?: return
+        if (!isAdminActive(ctx)) {
+            // 缺设备管理器权限时直接引导，而不是让「开始」按钮死着不响应
+            Toast.makeText(ctx, "先授予设备管理器权限才能熄屏", Toast.LENGTH_SHORT).show()
+            requestNextPermission()
+            return
+        }
         val minutes = etMinutes.text.toString().toLongOrNull() ?: 45L
         if (minutes <= 0L) {
             Toast.makeText(ctx, "请输入大于 0 的分钟数", Toast.LENGTH_SHORT).show()
@@ -205,7 +209,6 @@ class ScreenOffPlugin : Plugin {
             "计时状态：$status"
         )
         tvStatus.text = lines.joinToString("\n")
-        view?.findViewById<Button>(R.id.btnStart)?.isEnabled = adminOk
     }
 
     private fun format(ms: Long): String {
