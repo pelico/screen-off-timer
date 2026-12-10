@@ -54,7 +54,8 @@ class ScreenOffPlugin : Plugin {
                 }
             }
 
-        btnStart.setOnClickListener { startTimer() }        btnCancel.setOnClickListener { cancelTimer() }
+        btnStart.setOnClickListener { startTimer() }
+        btnCancel.setOnClickListener { cancelTimer() }
         setupAppearance(v)
 
         // 长说明收进折叠块，默认界面只留状态和操作
