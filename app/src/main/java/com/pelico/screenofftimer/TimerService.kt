@@ -52,6 +52,9 @@ class TimerService : Service() {
         private const val ACTIVE_REFRESH_MAX = 10_000L
         private const val IDLE_REFRESH_MIN = 60_000L
 
+        @Volatile
+        private var crashHandlerInstalled = false
+
         fun start(context: Context, endTime: Long) {
             val intent = Intent(context, TimerService::class.java).apply {
                 action = ACTION_START
@@ -106,19 +109,46 @@ class TimerService : Service() {
     override fun onCreate() {
         super.onCreate()
         DebugLog.init(applicationContext)
-        DebugLog.i("TimerService onCreate")
+        DebugLog.i("TimerService onCreate, overlay=${Settings.canDrawOverlays(this)}")
+        installCrashLogger()
         instance = this
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         powerManager = getSystemService(POWER_SERVICE) as PowerManager
         createChannel()
         acquireWakeLock()
-        registerReceiver(screenReceiver, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        })
+        try {
+            registerReceiver(screenReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            })
+        } catch (e: Exception) {
+            DebugLog.e("register screen receiver failed", e)
+        }
+    }
+
+    /** 任何未捕获异常先落日志再交给系统，导出日志即可定位崩溃真因。 */
+    private fun installCrashLogger() {
+        if (crashHandlerInstalled) return
+        crashHandlerInstalled = true
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            DebugLog.e("uncaught exception in ${thread.name}", e)
+            prev?.uncaughtException(thread, e)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
+            handleStart(intent)
+        } catch (e: Exception) {
+            DebugLog.e("onStartCommand crashed", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    private fun handleStart(intent: Intent?) {
         val incoming = intent?.getLongExtra(EXTRA_END_TIME, 0L) ?: 0L
         if (incoming > 0L) {
             endTime = incoming
@@ -133,16 +163,19 @@ class TimerService : Service() {
         }
 
         val remaining = if (paused) remainingOnPause else endTime - System.currentTimeMillis()
-        if (remaining <= 0L) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
 
+        // startForegroundService 启动后必须先调 startForeground 再 stopSelf，
+        // 否则系统判定 FGS 未按时启动，直接崩进程
         stopping = false
         startAsForeground()
+        if (remaining <= 0L) {
+            DebugLog.i("start with expired remaining, stop self")
+            stopSelf()
+            return
+        }
+
         refreshFloatingWindow()
         if (!paused) startTicker()
-        return START_STICKY
     }
 
     override fun onBind(intent: Intent?) = null
@@ -205,15 +238,19 @@ class TimerService : Service() {
         tickRunnable = object : Runnable {
             override fun run() {
                 if (paused) return
-                val remaining = endTime - System.currentTimeMillis()
-                if (remaining <= 0L) {
-                    onTimeUp()
-                    return
+                try {
+                    val remaining = endTime - System.currentTimeMillis()
+                    if (remaining <= 0L) {
+                        onTimeUp()
+                        return
+                    }
+                    updateFloatingTime()
+                    notify(remaining)
+                    QuickTileService.refresh(this@TimerService)
+                    handler.postDelayed(this, nextRefreshDelay())
+                } catch (e: Exception) {
+                    DebugLog.e("tick crashed, stop retry", e)
                 }
-                updateFloatingTime()
-                notify(remaining)
-                QuickTileService.refresh(this@TimerService)
-                handler.postDelayed(this, nextRefreshDelay())
             }
         }
         handler.post(tickRunnable!!)
@@ -246,7 +283,10 @@ class TimerService : Service() {
     // ---------- 悬浮窗 ----------
     private fun refreshFloatingWindow() {
         removeFloatingWindow()
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this)) {
+            DebugLog.w("overlay permission missing, floating window skipped (notify bar only)")
+            return
+        }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = TextView(this).apply {
             textSize = 13f

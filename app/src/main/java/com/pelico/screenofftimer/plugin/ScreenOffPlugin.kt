@@ -65,6 +65,7 @@ class ScreenOffPlugin : Plugin {
         } else {
             Prefs.getEndTime(ctx) - System.currentTimeMillis()
         }
+        DebugLog.i("screenoff onResume: remaining=$remaining running=${TimerService.isRunning()} paused=${Prefs.isPaused(ctx)}")
         if (remaining > 0L && !TimerService.isRunning()) {
             if (Prefs.isPaused(ctx)) TimerService.resume(ctx)
             else TimerService.start(ctx, Prefs.getEndTime(ctx))
@@ -166,7 +167,11 @@ class ScreenOffPlugin : Plugin {
         Prefs.setEndTime(ctx, endTime)
         TimerService.start(ctx, endTime)
         DebugLog.i("timer started: $minutes min, end=$endTime")
-        Toast.makeText(ctx, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()
+        if (!Settings.canDrawOverlays(ctx)) {
+            Toast.makeText(ctx, "未授予悬浮窗权限，倒计时只在通知栏显示；点「一键授权」补开", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(ctx, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()
+        }
         updateStatus()
     }
 
