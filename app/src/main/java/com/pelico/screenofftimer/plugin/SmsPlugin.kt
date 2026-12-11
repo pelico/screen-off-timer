@@ -143,7 +143,7 @@ class SmsPlugin : Plugin {
             setTextColor(Ui.INK2)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
-        cardMeta.addView(Ui.hint(context, "选中项附在短信后面一起推送，发送时实时读取"))
+        cardMeta.addView(Ui.hint(context, "选中项一行附在标题下方，发送时实时读取"))
 
         fun separator() {
             cardMeta.addView(View(context).apply {
@@ -320,8 +320,9 @@ class SmsPlugin : Plugin {
         thread {
             val meta = DeviceMeta.line(ctx)
             val body = buildString {
-                append("短信转发测试\n配置成功后，新收到的短信将实时推送到本群。")
-                if (meta.isNotEmpty()) append("\n\n$meta")
+                append("短信转发测试")
+                if (meta.isNotEmpty()) append("\n$meta")
+                append("\n\n配置成功后，新收到的短信将实时推送到本群。")
             }
             val error = DingTalk.send(webhook, etSecret.text.toString(), body)
             act?.runOnUiThread {
