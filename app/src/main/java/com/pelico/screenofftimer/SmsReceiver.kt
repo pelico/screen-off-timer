@@ -46,9 +46,10 @@ class SmsReceiver : BroadcastReceiver() {
         val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         val meta = DeviceMeta.line(context)
         val content = buildString {
-            append("📩 新短信\n来自：$sender\n时间：$time\n\n$body")
-            // 用户在设置页勾选的设备状态（电量 / 网络 / 屏幕），跟着消息一起发
-            if (meta.isNotEmpty()) append("\n\n$meta")
+            append("📩 新短信")
+            // 用户在设置页勾选的设备状态（电量 / 网络 / 屏幕）紧跟标题，钉钉通知预览里一行就能看到
+            if (meta.isNotEmpty()) append("\n$meta")
+            append("\n来自：$sender\n时间：$time\n\n$body")
         }
 
         DebugLog.d("sms from $sender, len=${body.length}")
