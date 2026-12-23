@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.widget.RemoteViews
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.DeviceStatus
 import com.pelico.screenofftimer.core.TrafficMeter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,17 +126,22 @@ object TrafficWidget {
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(snap.capturedAt))
         val granted = TrafficMeter.hasUsageAccess(context)
         val otherLabel = if (snap.exact) "WiFi" else "其他"
+        val mobile = "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)}"
+        val other = "$otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}"
+        val battery = DeviceStatus.battery(context)
+        val storage = DeviceStatus.storage(context)
+        val memory = DeviceStatus.memory(context)
+        val screenOff = DeviceStatus.screenOff(context)
 
         views.setTextViewText(R.id.tvTitle, if (snap.exact) "今日流量" else "本次开机")
-        views.setTextViewText(R.id.tvTotal, TrafficMeter.formatBytes(snap.totalBytes))
         if (square) {
-            views.setTextViewText(R.id.tvMobile, "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)}")
-            views.setTextViewText(R.id.tvWifi, "$otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}")
+            views.setTextViewText(R.id.tvMobile, mobile)
+            views.setTextViewText(R.id.tvWifi, other)
+            views.setTextViewText(R.id.tvDevice1, "$battery · $storage")
+            views.setTextViewText(R.id.tvDevice2, "$memory · $screenOff")
         } else {
-            views.setTextViewText(
-                R.id.tvDetail,
-                "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · $otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}"
-            )
+            views.setTextViewText(R.id.tvDetail, "$mobile · $other")
+            views.setTextViewText(R.id.tvDevice1, "$battery · $storage · $memory · $screenOff")
         }
         // 整卡点击 = 已授权时立即刷新，未授权时直达授权页。
         // 按华为服务卡片规范「禁止在卡片右上角 30×30vp 区域增加热区或可操作组件」，

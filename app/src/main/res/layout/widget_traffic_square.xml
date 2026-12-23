@@ -70,19 +70,6 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvTotal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:text="--"
-            android:textColor="@color/widget_ink"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/tvMobile"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -91,18 +78,50 @@
             android:maxLines="1"
             android:singleLine="true"
             android:text="移动 --"
-            android:textColor="@color/widget_sub"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_ink"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvWifi"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:singleLine="true"
             android:text="WiFi --"
+            android:textColor="@color/widget_ink"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="7dp"
+            android:background="@color/widget_title" />
+
+        <TextView
+            android:id="@+id/tvDevice1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:text="--"
+            android:textColor="@color/widget_sub"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tvDevice2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:text="--"
             android:textColor="@color/widget_sub"
             android:textSize="11sp" />
     </LinearLayout>

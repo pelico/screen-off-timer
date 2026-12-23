@@ -2,8 +2,8 @@
     <string name="app_name">值守助手</string>
     <string name="tile_label">定时熄屏</string>
     <string name="widget_traffic_label">流量横条</string>
-    <string name="widget_traffic_desc">显示当天移动网络与 WiFi 已用流量，默认 4×2 横条，点一下立即刷新</string>
+    <string name="widget_traffic_desc">移动与 WiFi 流量，以及电量、存储、内存、熄屏状态，4×2 横条，点一下立即刷新</string>
     <string name="widget_traffic_square_label">今日流量</string>
-    <string name="widget_traffic_square_desc">方形 2×2 卡片，显示当天已用流量，点一下立即刷新</string>
+    <string name="widget_traffic_square_desc">方形 2×2 卡片，显示移动与 WiFi 流量及电量、存储、内存、熄屏状态，点一下立即刷新</string>
     <string name="widget_square_label">助手</string>
 </resources>
