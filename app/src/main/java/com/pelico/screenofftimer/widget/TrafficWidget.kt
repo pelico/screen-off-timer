@@ -6,10 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
-import android.util.TypedValue
 import android.widget.RemoteViews
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.core.DebugLog
@@ -47,16 +44,6 @@ class TrafficSquareWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         DebugLog.init(context.applicationContext)
         TrafficWidget.updateInstances(context, appWidgetManager, appWidgetIds, square = true)
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle
-    ) {
-        DebugLog.init(context.applicationContext)
-        TrafficWidget.updateInstances(context, appWidgetManager, intArrayOf(appWidgetId), square = true)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -122,40 +109,16 @@ object TrafficWidget {
         square: Boolean
     ) {
         if (ids.isEmpty()) return
+        val views = build(context, square)
         ids.forEach { id ->
             try {
-                // 每块小部件按各自格子的宽高构建：方形的 2×2 在多数桌面上「行高含图标文字那一行」，比宽度更高
-                val views = if (square) {
-                    val (wDp, hDp) = boxSizeDp(mgr, id)
-                    build(context, square = true, boxW = wDp, boxH = hDp)
-                } else {
-                    build(context, square = false)
-                }
                 mgr.updateAppWidget(id, views)
             } catch (_: Exception) {
             }
         }
     }
 
-    /** 读取小部件当前竖屏下的格子宽高（dp）；拿不到返回 0。 */
-    private fun boxSizeDp(mgr: AppWidgetManager, id: Int): Pair<Float, Float> {
-        return try {
-            val o = mgr.getAppWidgetOptions(id) ?: return 0f to 0f
-            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
-            var h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()
-            if (h <= 0f) h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).toFloat()
-            w to h
-        } catch (_: Exception) {
-            0f to 0f
-        }
-    }
-
-    fun build(
-        context: Context,
-        square: Boolean,
-        boxW: Float = 0f,
-        boxH: Float = 0f
-    ): RemoteViews {
+    fun build(context: Context, square: Boolean): RemoteViews {
         val layout = if (square) R.layout.widget_traffic_square else R.layout.widget_traffic
         val views = RemoteViews(context.packageName, layout)
         val snap = TrafficMeter.snapshot(context)
@@ -174,10 +137,8 @@ object TrafficWidget {
                 "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · $otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}"
             )
         }
-        // 整卡点击 = 立即刷新
+        // 整卡点击 = 立即刷新；方形卡片由布局中 1:1 底板自动铺满格子宽度并自适应成正方形
         views.setOnClickPendingIntent(R.id.widgetRoot, refreshIntent(context))
-        // 方形卡片按格子较小边裁成正方形并居中（外层 widgetRoot 透明、内层 cardBox layout_gravity=center）
-        if (square) cropToSquare(views, boxW, boxH)
         if (granted) {
             // 方形空间窄，右上角只留时间；横条才带「更新」二字
             views.setTextViewText(R.id.tvUpdated, if (square) time else "$time 更新")
@@ -189,23 +150,6 @@ object TrafficWidget {
             views.setOnClickPendingIntent(R.id.tvUpdated, authorizeIntent(context))
         }
         return views
-    }
-
-    /**
-     * 2×2 的格子在很多桌面上是「高 > 宽」（每行高度里还含图标文字那一行），
-     * 卡片铺满就会变成竖向长方形、像是把下面文字行也一起占住了。
-     * Android 12+ 用 RemoteViews 的宽高覆盖把可见卡片裁成较小边长的正方形，居中留出透明边。
-     */
-    private fun cropToSquare(views: RemoteViews, boxW: Float, boxH: Float) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (boxW <= 0f || boxH <= 0f) return
-        val side = minOf(boxW, boxH)
-        if (maxOf(boxW, boxH) - side < 1f) return // 已经是正方形，不用动
-        try {
-            views.setViewLayoutWidth(R.id.cardBox, side, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutHeight(R.id.cardBox, side, TypedValue.COMPLEX_UNIT_DIP)
-        } catch (_: Throwable) {
-        }
     }
 
     private fun refreshIntent(context: Context): PendingIntent {

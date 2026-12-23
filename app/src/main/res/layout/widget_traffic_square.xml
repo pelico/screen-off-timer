@@ -1,19 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 桌面小部件「今日流量」·方形（2×2）。
-     外层 FrameLayout 透明铺满整格；内层 cardBox 是可见卡片，居中。
-     Android 12+ 上 TrafficWidget.cropToSquare() 会把 cardBox 宽高改成格子较小边（正方形），
-     因为不少桌面的 2×2 格子「行高含图标文字那一行」，比宽度更高，铺满会变成竖向长方形。 -->
+     外层 widgetRoot 透明铺满整格；cardBox 是 1:1 矢量底板，宽度铺满格子、高度按 adjustViewBounds 自适应成正方形并居中，
+     这样不同桌面/不同行高（含图标文字行）下都不会被压小，也不会变成占住文字行的竖长矩形。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
+    <ImageView
         android:id="@+id/cardBox"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@drawable/bg_widget"
+        android:adjustViewBounds="true"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_square" />
+
+    <LinearLayout
+        android:id="@+id/cardContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingLeft="14dp"
