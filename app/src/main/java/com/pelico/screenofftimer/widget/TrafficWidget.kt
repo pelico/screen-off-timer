@@ -137,17 +137,20 @@ object TrafficWidget {
                 "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · $otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}"
             )
         }
-        // 整卡点击 = 立即刷新；方形卡片由布局中 1:1 底板自动铺满格子宽度并自适应成正方形
-        views.setOnClickPendingIntent(R.id.widgetRoot, refreshIntent(context))
+        // 整卡点击 = 已授权时立即刷新，未授权时直达授权页。
+        // 按华为服务卡片规范「禁止在卡片右上角 30×30vp 区域增加热区或可操作组件」，
+        // 不在右上角时间/「去授权」上单独绑定点击。
+        views.setOnClickPendingIntent(
+            R.id.widgetRoot,
+            if (granted) refreshIntent(context) else authorizeIntent(context)
+        )
         if (granted) {
             // 方形空间窄，右上角只留时间；横条才带「更新」二字
             views.setTextViewText(R.id.tvUpdated, if (square) time else "$time 更新")
             views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_sub))
-            views.setOnClickPendingIntent(R.id.tvUpdated, refreshIntent(context))
         } else {
             views.setTextViewText(R.id.tvUpdated, if (square) "去授权" else "去授权 ›")
             views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_accent))
-            views.setOnClickPendingIntent(R.id.tvUpdated, authorizeIntent(context))
         }
         return views
     }
