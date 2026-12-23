@@ -95,11 +95,17 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <View
+        <!-- RemoteViews 不支持普通 <View>，分隔线用 1dp 空 TextView 实现 -->
+        <TextView
+            android:id="@+id/divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="7dp"
-            android:background="@color/widget_title" />
+            android:background="@color/widget_title"
+            android:minHeight="0dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:text="" />
 
         <TextView
             android:id="@+id/tvDevice1"
