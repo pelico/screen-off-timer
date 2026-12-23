@@ -16,7 +16,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 桌面小部件「今日流量」。
+ * 桌面小部件「今日流量」·横条（4×2）。
  * 系统自动刷新最快 30 分钟一次（updatePeriodMillis），点一下卡片立即刷新；
  * 未授权「使用情况访问」时降级显示本次开机合计，点右上角「去授权」进系统页。
  */
@@ -24,13 +24,26 @@ class TrafficWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         DebugLog.init(context.applicationContext)
-        val views = TrafficWidget.build(context)
-        appWidgetIds.forEach { id ->
-            try {
-                appWidgetManager.updateAppWidget(id, views)
-            } catch (_: Exception) {
-            }
+        TrafficWidget.updateInstances(context, appWidgetManager, appWidgetIds, square = false)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == TrafficWidget.ACTION_REFRESH) {
+            DebugLog.init(context.applicationContext)
+            TrafficWidget.refreshAll(context)
+            DebugLog.i("traffic widget refreshed by tap")
+            return
         }
+        super.onReceive(context, intent)
+    }
+}
+
+/** 桌面小部件「今日流量」·方形（2×2），固定方形不可拉伸。 */
+class TrafficSquareWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        DebugLog.init(context.applicationContext)
+        TrafficWidget.updateInstances(context, appWidgetManager, appWidgetIds, square = true)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -49,30 +62,54 @@ object TrafficWidget {
     private const val RC_ROOT = 101
     private const val RC_AUTHORIZE = 102
 
-    /** 桌面上是否已添加小部件。 */
-    fun isOnHome(context: Context): Boolean {
+    private fun component(context: Context, square: Boolean): ComponentName =
+        ComponentName(
+            context,
+            if (square) TrafficSquareWidgetProvider::class.java else TrafficWidgetProvider::class.java
+        )
+
+    /** 某一形状（方形 / 横条）在桌面上的实例数。 */
+    fun countOnHome(context: Context, square: Boolean): Int {
         return try {
-            val mgr = AppWidgetManager.getInstance(context) ?: return false
-            mgr.getAppWidgetIds(ComponentName(context, TrafficWidgetProvider::class.java)).isNotEmpty()
+            val mgr = AppWidgetManager.getInstance(context) ?: return 0
+            mgr.getAppWidgetIds(component(context, square)).size
         } catch (_: Exception) {
-            false
+            0
         }
     }
 
-    /** 刷新桌面上所有本小部件实例（没有则直接返回）。 */
+    /** 桌面上是否已有任意一个流量小部件。 */
+    fun isOnHome(context: Context): Boolean =
+        countOnHome(context, false) + countOnHome(context, true) > 0
+
+    /** 刷新桌面上所有实例（横条 + 方形），没有则直接返回。 */
     fun refreshAll(context: Context) {
         val mgr = try {
             AppWidgetManager.getInstance(context)
         } catch (_: Exception) {
             null
         } ?: return
+        refreshShape(mgr, context, square = false)
+        refreshShape(mgr, context, square = true)
+    }
+
+    private fun refreshShape(mgr: AppWidgetManager, context: Context, square: Boolean) {
         val ids = try {
-            mgr.getAppWidgetIds(ComponentName(context, TrafficWidgetProvider::class.java))
+            mgr.getAppWidgetIds(component(context, square))
         } catch (_: Exception) {
             return
         }
+        updateInstances(context, mgr, ids, square)
+    }
+
+    fun updateInstances(
+        context: Context,
+        mgr: AppWidgetManager,
+        ids: IntArray,
+        square: Boolean
+    ) {
         if (ids.isEmpty()) return
-        val views = build(context)
+        val views = build(context, square)
         ids.forEach { id ->
             try {
                 mgr.updateAppWidget(id, views)
@@ -81,31 +118,34 @@ object TrafficWidget {
         }
     }
 
-    fun build(context: Context): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_traffic)
+    fun build(context: Context, square: Boolean): RemoteViews {
+        val layout = if (square) R.layout.widget_traffic_square else R.layout.widget_traffic
+        val views = RemoteViews(context.packageName, layout)
         val snap = TrafficMeter.snapshot(context)
         val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(snap.capturedAt))
         val granted = TrafficMeter.hasUsageAccess(context)
+        val otherLabel = if (snap.exact) "WiFi" else "其他"
 
         views.setTextViewText(R.id.tvTitle, if (snap.exact) "今日流量" else "本次开机")
         views.setTextViewText(R.id.tvTotal, TrafficMeter.formatBytes(snap.totalBytes))
-        views.setTextViewText(
-            R.id.tvDetail,
-            if (snap.exact) {
-                "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · WiFi ${TrafficMeter.formatBytes(snap.wifiBytes)}"
-            } else {
-                "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · 其他 ${TrafficMeter.formatBytes(snap.wifiBytes)}"
-            }
-        )
+        if (square) {
+            views.setTextViewText(R.id.tvMobile, "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)}")
+            views.setTextViewText(R.id.tvWifi, "$otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}")
+        } else {
+            views.setTextViewText(
+                R.id.tvDetail,
+                "移动 ${TrafficMeter.formatBytes(snap.mobileBytes)} · $otherLabel ${TrafficMeter.formatBytes(snap.wifiBytes)}"
+            )
+        }
         // 整卡点击 = 立即刷新
         views.setOnClickPendingIntent(R.id.widgetRoot, refreshIntent(context))
         if (granted) {
             views.setTextViewText(R.id.tvUpdated, "$time 更新")
-            views.setTextColor(R.id.tvUpdated, 0xFF9AA5B1.toInt())
+            views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_sub))
             views.setOnClickPendingIntent(R.id.tvUpdated, refreshIntent(context))
         } else {
             views.setTextViewText(R.id.tvUpdated, "去授权 ›")
-            views.setTextColor(R.id.tvUpdated, 0xFF1976D2.toInt())
+            views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_accent))
             views.setOnClickPendingIntent(R.id.tvUpdated, authorizeIntent(context))
         }
         return views

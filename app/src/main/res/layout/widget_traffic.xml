@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 桌面小部件「今日流量」。RemoteViews 只支持基础控件，颜色直接写死 hex（不能依赖主题属性）。 -->
+<!-- 桌面小部件「今日流量」·横条（默认 4×2）。颜色走 @color/widget_*，随深浅色与系统动态取色变化。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget"
+    android:gravity="center_vertical"
     android:orientation="vertical"
     android:padding="14dp">
 
@@ -21,7 +22,7 @@
             android:layout_weight="1"
             android:maxLines="1"
             android:text="今日流量"
-            android:textColor="#FF5C6875"
+            android:textColor="@color/widget_title"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -35,7 +36,7 @@
             android:paddingRight="2dp"
             android:paddingBottom="4dp"
             android:text="--:--"
-            android:textColor="#FF9AA5B1"
+            android:textColor="@color/widget_sub"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -47,7 +48,7 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="--"
-        android:textColor="#FF1F2733"
+        android:textColor="@color/widget_ink"
         android:textSize="26sp"
         android:textStyle="bold" />
 
@@ -59,6 +60,6 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="移动 -- · WiFi --"
-        android:textColor="#FF9AA5B1"
+        android:textColor="@color/widget_sub"
         android:textSize="11sp" />
 </LinearLayout>

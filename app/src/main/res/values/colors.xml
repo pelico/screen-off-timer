@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面小部件配色默认值（浅色，Android 11 及以下）；深色见 values-night，系统动态取色见 values-v31 -->
+    <color name="widget_bg">#F7FFFFFF</color>
+    <color name="widget_stroke">#14000000</color>
+    <color name="widget_ink">#FF1F2733</color>
+    <color name="widget_title">#FF5C6875</color>
+    <color name="widget_sub">#FF9AA5B1</color>
+    <color name="widget_accent">#FF1976D2</color>
+</resources>
