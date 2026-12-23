@@ -7,11 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.view.View
 import android.widget.RemoteViews
+import com.pelico.screenofftimer.MainActivity
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DeviceStatus
 import com.pelico.screenofftimer.core.TrafficMeter
+import com.pelico.screenofftimer.core.TodoStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,8 +63,10 @@ class TrafficSquareWidgetProvider : AppWidgetProvider() {
 
 object TrafficWidget {
     const val ACTION_REFRESH = "com.pelico.screenofftimer.action.TRAFFIC_WIDGET_REFRESH"
+    const val ACTION_OPEN_TODO = "com.pelico.screenofftimer.action.OPEN_TODO"
     private const val RC_ROOT = 101
     private const val RC_AUTHORIZE = 102
+    private const val RC_TODO = 103
 
     private fun component(context: Context, square: Boolean): ComponentName =
         ComponentName(
@@ -141,6 +146,15 @@ object TrafficWidget {
             views.setTextViewText(R.id.tvDetail, "$mobile · $other")
             views.setTextViewText(R.id.tvDevice1, "$storage · $memory")
         }
+        // 最新一条未完成待办；没有则隐藏整行，点待办行直达待办页
+        val todo = TodoStore.latestPending(context)
+        val todoVisibility = if (todo == null) View.GONE else View.VISIBLE
+        views.setViewVisibility(R.id.divider2, todoVisibility)
+        views.setViewVisibility(R.id.tvTodo, todoVisibility)
+        if (todo != null) {
+            views.setTextViewText(R.id.tvTodo, "□ ${todo.text}")
+            views.setOnClickPendingIntent(R.id.tvTodo, todoIntent(context))
+        }
         // 整卡点击 = 已授权时立即刷新，未授权时直达授权页。
         // 按华为服务卡片规范「禁止在卡片右上角 30×30vp 区域增加热区或可操作组件」，
         // 不在右上角时间/「去授权」上单独绑定点击。
@@ -163,6 +177,16 @@ object TrafficWidget {
         val intent = Intent(context, TrafficWidgetProvider::class.java).setAction(ACTION_REFRESH)
         return PendingIntent.getBroadcast(
             context, RC_ROOT, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun todoIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(ACTION_OPEN_TODO)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(
+            context, RC_TODO, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }

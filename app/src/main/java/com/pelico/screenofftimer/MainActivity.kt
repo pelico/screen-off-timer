@@ -19,6 +19,7 @@ import com.pelico.screenofftimer.plugin.PlaceholderPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
 import com.pelico.screenofftimer.plugin.SmsPlugin
+import com.pelico.screenofftimer.plugin.TodoPlugin
 import com.pelico.screenofftimer.widget.TrafficWidget
 
 /**
@@ -52,6 +53,10 @@ class MainActivity : Activity() {
         pager.onPageChanged = { index -> applyPage(index, notifyResume = true) }
 
         applyPage(0, notifyResume = false)
+        if (intent?.action == TrafficWidget.ACTION_OPEN_TODO) {
+            val idx = plugins.indexOfFirst { it.id == "todo" }
+            if (idx >= 0) pager.setCurrent(idx)
+        }
         DebugLog.i("pager ready, ${plugins.size} pages")
     }
 
@@ -62,9 +67,7 @@ class MainActivity : Activity() {
         PluginRegistry.register(
             PlaceholderPlugin("location", "定位上报", "定位", "按周期或事件上报设备位置。")
         )
-        PluginRegistry.register(
-            PlaceholderPlugin("missed", "未接来电", "来电", "未接来电时转发提醒到钉钉。")
-        )
+        PluginRegistry.register(TodoPlugin())
         PluginRegistry.register(SettingsPlugin())
     }
 
@@ -145,6 +148,15 @@ class MainActivity : Activity() {
         }
         dots.forEachIndexed { i, dot ->
             dot.animate().alpha(if (i == index) 1f else 0f).setDuration(140).start()
+        }
+    }
+
+    override fun onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == TrafficWidget.ACTION_OPEN_TODO) {
+            val idx = plugins.indexOfFirst { it.id == "todo" }
+            if (idx >= 0) pager.setCurrent(idx)
         }
     }
 

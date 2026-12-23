@@ -213,7 +213,7 @@ class SettingsPlugin : Plugin {
             line.addView(actionLabel(ctx, "方形 ›") { pinWidget(ctx, square = true) })
         }
         card.addView(line)
-        card.addView(Ui.hint(ctx, "未授权时显示「本次开机」以来的流量；下方附带存储与内存，配色随系统主题，每 30 分钟刷新"))
+        card.addView(Ui.hint(ctx, "未授权时显示「本次开机」以来的流量；下方附带存储、内存与最新待办，配色随系统主题，每 30 分钟刷新"))
     }
 
     private fun openUsageAccess(ctx: Context) {
