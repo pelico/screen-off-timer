@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.TodoStore
 import com.pelico.screenofftimer.widget.TrafficWidget
 
