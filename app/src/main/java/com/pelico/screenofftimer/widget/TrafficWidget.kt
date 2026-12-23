@@ -140,11 +140,12 @@ object TrafficWidget {
         // 整卡点击 = 立即刷新
         views.setOnClickPendingIntent(R.id.widgetRoot, refreshIntent(context))
         if (granted) {
-            views.setTextViewText(R.id.tvUpdated, "$time 更新")
+            // 方形空间窄，右上角只留时间；横条才带「更新」二字
+            views.setTextViewText(R.id.tvUpdated, if (square) time else "$time 更新")
             views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_sub))
             views.setOnClickPendingIntent(R.id.tvUpdated, refreshIntent(context))
         } else {
-            views.setTextViewText(R.id.tvUpdated, "去授权 ›")
+            views.setTextViewText(R.id.tvUpdated, if (square) "去授权" else "去授权 ›")
             views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_accent))
             views.setOnClickPendingIntent(R.id.tvUpdated, authorizeIntent(context))
         }
