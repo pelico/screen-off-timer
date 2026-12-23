@@ -1,21 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 桌面小部件「今日流量」·方形（2×2）。
-     外层 widgetRoot 透明铺满整格，底部留 15dp 给桌面的小部件名称（标题栏），左右各留 4dp 与相邻卡片对齐；
-     cardBox 是 1:1 矢量底板，宽度铺满剩余宽度、高度按 adjustViewBounds 自适应成正方形并居中，
-     既不会被压小，也不会盖住下方名称。 -->
+     外层 widgetRoot 透明铺满整格，左右各留 6dp、底部留 15dp：底部用于自己绘制与桌面同款的名称「助手」
+     （部分桌面不给第三方小部件画名称）。cardBox 是 1:1 矢量底板，宽度铺满剩余宽度、高度按 adjustViewBounds 自适应成正方形并居中。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingLeft="4dp"
-    android:paddingRight="4dp"
-    android:paddingBottom="15dp">
+    android:paddingLeft="6dp"
+    android:paddingRight="6dp">
 
     <ImageView
         android:id="@+id/cardBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:layout_marginBottom="15dp"
         android:adjustViewBounds="true"
         android:contentDescription="@null"
         android:scaleType="fitXY"
@@ -25,6 +24,8 @@
         android:id="@+id/cardContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:layout_marginBottom="15dp"
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingLeft="14dp"
@@ -103,4 +104,15 @@
             android:textColor="@color/widget_sub"
             android:textSize="11sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="1dp"
+        android:singleLine="true"
+        android:text="@string/widget_square_label"
+        android:textColor="@android:color/white"
+        android:textSize="11sp" />
 </FrameLayout>
