@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 桌面小部件「今日流量」·方形（2×2）。
-     按华为服务卡片规范：2×2 卡片铺满格子，四周安全边距 >=12vp，圆角由宿主裁剪；
-     Android 官方也建议 targetSdk>=14 时不要在 widget 背景形状之外再加额外外边距。
+     左右各留 6dp 以对齐同排 2×2 服务卡片的实际视觉尺寸（华为桌面给 AppWidget 的格子比原生服务卡片略宽）；
      底部 15dp 为自绘名称行留白，用于兼容鸿蒙 4.2 桌面不给第三方 AppWidget 绘制名称，
      名称「助手」位于卡片底板之外，不属于卡片内重复应用名。
-     cardBox 为 1:1 矢量底板，宽度铺满、高度按 adjustViewBounds 自适应成正方形并居中。 -->
+     cardBox 为 1:1 矢量底板，宽度铺满剩余宽度、高度按 adjustViewBounds 自适应成正方形并居中。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:paddingLeft="6dp"
+    android:paddingRight="6dp">
 
     <ImageView
         android:id="@+id/cardBox"
