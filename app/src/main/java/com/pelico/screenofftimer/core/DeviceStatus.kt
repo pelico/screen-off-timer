@@ -29,7 +29,7 @@ object DeviceStatus {
 
     fun storage(context: Context): String = try {
         val stat = StatFs(Environment.getDataDirectory().path)
-        "存储 剩 ${TrafficMeter.formatBytes(stat.availableBytes)}"
+        "存储 ${TrafficMeter.formatBytes(stat.availableBytes)}"
     } catch (_: Exception) {
         "--"
     }
@@ -37,7 +37,7 @@ object DeviceStatus {
     fun memory(context: Context): String = try {
         val info = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
-        "内存 可用 ${TrafficMeter.formatBytes(info.availMem)}"
+        "内存 ${TrafficMeter.formatBytes(info.availMem)}"
     } catch (_: Exception) {
         "--"
     }
