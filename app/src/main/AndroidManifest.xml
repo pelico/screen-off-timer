@@ -78,6 +78,15 @@
         </receiver>
 
         <receiver
+            android:name=".TodoReminderReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.pelico.screenofftimer.TODO_REMIND" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".SmsReceiver"
             android:enabled="true"
             android:exported="true"

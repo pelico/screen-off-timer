@@ -15,6 +15,7 @@ import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.PluginRegistry
 import com.pelico.screenofftimer.core.SwipePager
+import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.Ui
 import com.pelico.screenofftimer.plugin.PlaceholderPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         DebugLog.init(applicationContext)
         DebugLog.i("MainActivity onCreate")
+        TodoReminder.rescheduleAll(this)
 
         registerPlugins()
         setContentView(R.layout.activity_main)
@@ -63,12 +65,12 @@ class MainActivity : Activity() {
 
     private fun registerPlugins() {
         if (PluginRegistry.all().isNotEmpty()) return
+        PluginRegistry.register(TodoPlugin())
         PluginRegistry.register(ScreenOffPlugin())
         PluginRegistry.register(SmsPlugin())
         PluginRegistry.register(
             PlaceholderPlugin("location", "定位上报", "定位", "按周期或事件上报设备位置。")
         )
-        PluginRegistry.register(TodoPlugin())
         PluginRegistry.register(SettingsPlugin())
     }
 

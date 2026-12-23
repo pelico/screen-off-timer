@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
 class SmsPlugin : Plugin {
     override val id = "sms"
     override val title = "短信转发"
-    override val tabTitle = "短信"
+    override val tabTitle = "短信推送"
 
     private var activity: Activity? = null
     private lateinit var etWebhook: EditText

@@ -1,8 +1,15 @@
 package com.pelico.screenofftimer.plugin
 
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.InputFilter
 import android.util.TypedValue
 import android.view.View
@@ -10,12 +17,18 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.pelico.screenofftimer.core.Plugin
+import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.TodoStore
 import com.pelico.screenofftimer.core.Ui
 import com.pelico.screenofftimer.widget.TrafficWidget
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-/** 待办页：增删与勾选，最新一条未完成待办同步到桌面小工具。 */
+/** 待办 + 到期提醒：增删、勾选、设置提醒时间，最新一条未完成待办同步到桌面小工具。 */
 class TodoPlugin : Plugin {
     override val id = "todo"
     override val title = "待办"
@@ -23,26 +36,42 @@ class TodoPlugin : Plugin {
 
     private var context: Context? = null
     private var listBox: LinearLayout? = null
+    private var remindBtn: TextView? = null
+    private var pendingRemindAt = 0L
 
     override fun createView(context: Context): View {
         this.context = context
         val (scroll, box) = Ui.scrollable(context)
         box.addView(Ui.title(context, "待办"))
-        box.addView(Ui.hint(context, "最新一条未完成待办会显示在桌面小工具上"))
+        box.addView(Ui.hint(context, "到期会提醒，最新一条未完成待办显示在桌面"))
 
         val input = Ui.field(context, "记一件事").apply {
             filters = arrayOf(InputFilter.LengthFilter(60))
         }
+        val remind = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(Ui.INK2)
+            setPadding(Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10))
+            setOnClickListener {
+                ensureNotifyPermission(context)
+                pickRemind(context, pendingRemindAt) { ts ->
+                    pendingRemindAt = ts
+                    updateRemindBtn()
+                }
+            }
+        }
+        remindBtn = remind
         val add = TextView(context).apply {
             text = "添加"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.ACCENT)
-            setPadding(Ui.dp(context, 12), Ui.dp(context, 10), Ui.dp(context, 2), Ui.dp(context, 10))
+            setPadding(Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 2), Ui.dp(context, 10))
             setOnClickListener { submit(input) }
         }
         box.addView(Ui.card(context).apply {
             addView(Ui.row(context).apply {
                 addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(remind)
                 addView(add)
             })
         })
@@ -53,17 +82,41 @@ class TodoPlugin : Plugin {
         box.addView(card)
 
         input.setOnEditorActionListener { _, _, _ -> submit(input); true }
+        updateRemindBtn()
         render()
         return scroll
     }
 
     override fun onResume() = render()
 
+    private fun updateRemindBtn() {
+        val btn = remindBtn ?: return
+        val ctx = context ?: return
+        if (pendingRemindAt > System.currentTimeMillis()) {
+            btn.text = fmtTime(pendingRemindAt)
+            btn.setTextColor(Ui.ACCENT)
+        } else {
+            pendingRemindAt = 0L
+            btn.text = "+ 提醒"
+            btn.setTextColor(Ui.INK2)
+        }
+    }
+
     private fun submit(input: EditText) {
         val ctx = context ?: return
-        val text = input.text.toString().trim()
-        if (text.isEmpty()) return
-        TodoStore.add(ctx, text)
+        val content = input.text.toString().trim()
+        if (content.isEmpty()) return
+        val at = pendingRemindAt
+        if (at > 0L && at <= System.currentTimeMillis()) {
+            Toast.makeText(ctx, "提醒时间需晚于当前", Toast.LENGTH_SHORT).show()
+            pendingRemindAt = 0L
+            updateRemindBtn()
+            return
+        }
+        val item = TodoStore.add(ctx, content, at)
+        if (at > 0L) TodoReminder.schedule(ctx, item)
+        pendingRemindAt = 0L
+        updateRemindBtn()
         input.setText("")
         render()
         TrafficWidget.refreshAll(ctx)
@@ -78,9 +131,10 @@ class TodoPlugin : Plugin {
             box.addView(Ui.centered(ctx, "还没有待办"))
             return
         }
+        val now = System.currentTimeMillis()
         items.forEach { item ->
             val row = Ui.row(ctx).apply {
-                setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8))
+                setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 4))
             }
             val mark = View(ctx).apply {
                 background = GradientDrawable().apply {
@@ -106,6 +160,7 @@ class TodoPlugin : Plugin {
                 setTextColor(Ui.INK3)
                 setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
                 setOnClickListener {
+                    TodoReminder.cancel(ctx, item.id)
                     TodoStore.remove(ctx, item.id)
                     render()
                     TrafficWidget.refreshAll(ctx)
@@ -115,6 +170,43 @@ class TodoPlugin : Plugin {
             row.addView(text)
             row.addView(del)
             box.addView(row)
+
+            val remindText = TextView(ctx).apply {
+                when {
+                    item.remindAt <= 0L -> {
+                        this.text = "+ 提醒"
+                        setTextColor(Ui.INK3)
+                    }
+                    item.notified -> {
+                        this.text = "已提醒 · ${fmtTime(item.remindAt)}"
+                        setTextColor(Ui.INK3)
+                    }
+                    item.remindAt <= now -> {
+                        this.text = "已到期 · ${fmtTime(item.remindAt)}"
+                        setTextColor(Ui.WARN)
+                    }
+                    else -> {
+                        this.text = "提醒 ${fmtTime(item.remindAt)}"
+                        setTextColor(Ui.ACCENT)
+                    }
+                }
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(Ui.dp(ctx, 22), 0, 0, Ui.dp(ctx, 6))
+                setOnClickListener {
+                    ensureNotifyPermission(ctx)
+                    pickRemind(ctx, item.remindAt) { ts ->
+                        TodoStore.setRemind(ctx, item.id, ts)
+                        TodoReminder.cancel(ctx, item.id)
+                        if (ts > System.currentTimeMillis()) {
+                            TodoStore.list(ctx).firstOrNull { it.id == item.id }?.let {
+                                TodoReminder.schedule(ctx, it)
+                            }
+                        }
+                        render()
+                    }
+                }
+            }
+            box.addView(remindText)
         }
     }
 
@@ -122,7 +214,72 @@ class TodoPlugin : Plugin {
         val ctx = context ?: return
         val item = TodoStore.list(ctx).firstOrNull { it.id == id } ?: return
         TodoStore.setDone(ctx, id, !item.done)
+        if (item.done) {
+            if (item.remindAt > System.currentTimeMillis() && !item.notified) {
+                TodoReminder.schedule(ctx, TodoStore.list(ctx).first { it.id == id })
+            }
+        } else {
+            TodoReminder.cancel(ctx, id)
+        }
         render()
         TrafficWidget.refreshAll(ctx)
     }
+
+    private fun ensureNotifyPermission(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            (context as? Activity)?.requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001
+            )
+        }
+    }
+
+    /** 快捷时间 + 自定义日期时间 + 清除。 */
+    private fun pickRemind(context: Context, current: Long, onPick: (Long) -> Unit) {
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val tomorrow = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val labels = mutableListOf("10 分钟后", "1 小时后", "明天 09:00", "自定义日期时间…")
+        if (current > 0L) labels += "清除提醒"
+        AlertDialog.Builder(context).setTitle("到期提醒")
+            .setItems(labels.toTypedArray()) { _, which ->
+                when (labels[which]) {
+                    "10 分钟后" -> onPick(now + 10 * 60_000L)
+                    "1 小时后" -> onPick(now + 60 * 60_000L)
+                    "明天 09:00" -> onPick(tomorrow.timeInMillis)
+                    "清除提醒" -> onPick(0L)
+                    else -> DatePickerDialog(
+                        context,
+                        { _, y, m, d ->
+                            TimePickerDialog(
+                                context,
+                                { _, h, min ->
+                                    val c = Calendar.getInstance()
+                                    c.set(y, m, d, h, min, 0)
+                                    c.set(Calendar.MILLISECOND, 0)
+                                    onPick(c.timeInMillis)
+                                },
+                                cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true
+                            ).show()
+                        },
+                        cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
+                    ).apply {
+                        datePicker.minDate = now - 1000L
+                        setTitle("选择日期")
+                    }.show()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun fmtTime(ts: Long): String =
+        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
 }
