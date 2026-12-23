@@ -19,6 +19,7 @@ import com.pelico.screenofftimer.plugin.PlaceholderPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
 import com.pelico.screenofftimer.plugin.SmsPlugin
+import com.pelico.screenofftimer.widget.TrafficWidget
 
 /**
  * 容器：底部标签 + 横向手势翻页。
@@ -150,6 +151,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (currentId.isNotBlank()) PluginRegistry.get(currentId)?.onResume()
+        // 打开 App 顺手刷新桌面流量小部件（授权返回 / 数据变化后不用等 30 分钟）
+        TrafficWidget.refreshAll(this)
     }
 
     override fun onPause() {

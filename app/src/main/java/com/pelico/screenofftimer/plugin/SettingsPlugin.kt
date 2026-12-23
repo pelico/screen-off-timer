@@ -1,9 +1,13 @@
 package com.pelico.screenofftimer.plugin
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.os.Build
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
 import android.widget.LinearLayout
@@ -12,7 +16,10 @@ import android.widget.Toast
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.Plugin
+import com.pelico.screenofftimer.core.TrafficMeter
 import com.pelico.screenofftimer.core.Ui
+import com.pelico.screenofftimer.widget.TrafficWidget
+import com.pelico.screenofftimer.widget.TrafficWidgetProvider
 
 /** 设置插件：保活清单（缺什么点什么）+ 日志导出。 */
 class SettingsPlugin : Plugin {
@@ -22,6 +29,7 @@ class SettingsPlugin : Plugin {
     private var activity: Activity? = null
     private var viewContext: Context? = null
     private var checklistCard: LinearLayout? = null
+    private var widgetCard: LinearLayout? = null
     private var tvLogInfo: TextView? = null
 
     override fun createView(context: Context): View {
@@ -38,6 +46,10 @@ class SettingsPlugin : Plugin {
             ).apply { bottomMargin = Ui.dp(context, 10) }
         }
         box.addView(checklistCard)
+
+        box.addView(sectionLabel(context, "桌面小部件"))
+        widgetCard = Ui.card(context)
+        box.addView(widgetCard)
 
         box.addView(sectionLabel(context, "调试日志"))
         val logCard = Ui.card(context)
@@ -155,6 +167,79 @@ class SettingsPlugin : Plugin {
             })
         }
         tvLogInfo?.text = "体积 ${formatSize(DebugLog.sizeBytes())}"
+        refreshWidgetCard()
+    }
+
+    /** 桌面小部件卡片：一个「今日流量」条目，按授权/是否已添加给不同状态和入口。 */
+    private fun refreshWidgetCard() {
+        val ctx = viewContext ?: return
+        val card = widgetCard ?: return
+        card.removeAllViews()
+        val granted = TrafficMeter.hasUsageAccess(ctx)
+        val added = TrafficWidget.isOnHome(ctx)
+        val line = Ui.row(ctx).apply {
+            setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
+        }
+        line.addView(Ui.dot(ctx, if (granted) Ui.OK else Ui.WARN))
+        val texts = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        texts.addView(TextView(ctx).apply {
+            text = "今日流量"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(Ui.INK)
+        })
+        texts.addView(TextView(ctx).apply {
+            text = when {
+                !granted -> "需开启「使用情况访问」才能按天统计"
+                !added -> "长按桌面空白 → 小部件 → 值守助手 → 今日流量"
+                else -> "已添加到桌面，点小部件可立即刷新"
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Ui.INK3)
+            setPadding(0, Ui.dp(ctx, 2), 0, 0)
+        })
+        line.addView(texts)
+        if (!granted) {
+            line.addView(actionLabel(ctx, "去授权 ›") { openUsageAccess(ctx) })
+        } else {
+            line.addView(actionLabel(ctx, "添加到桌面 ›") { pinWidget(ctx) })
+        }
+        card.addView(line)
+        card.addView(Ui.hint(ctx, "未授权时小部件显示「本次开机」以来的合计流量，桌面数据每 30 分钟自动刷新"))
+    }
+
+    private fun openUsageAccess(ctx: Context) {
+        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        if (ctx !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            ctx.startActivity(intent)
+            DebugLog.i("open usage access settings")
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "请到 系统设置 → 应用 → 特殊访问权限 → 使用情况访问 中开启", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 请求系统把「今日流量」钉到桌面（API 26+，桌面支持时弹确认框）。 */
+    private fun pinWidget(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Toast.makeText(ctx, "长按桌面空白 → 小部件 → 值守助手 → 今日流量", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val ok = mgr.requestPinAppWidget(
+                ComponentName(ctx, TrafficWidgetProvider::class.java), null, null
+            )
+            if (ok) {
+                DebugLog.i("request pin traffic widget")
+            } else {
+                Toast.makeText(ctx, "请在桌面长按空白处 → 小部件 → 值守助手 → 今日流量", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "请在桌面长按空白处 → 小部件 → 值守助手 → 今日流量", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun formatSize(bytes: Long): String = when {
