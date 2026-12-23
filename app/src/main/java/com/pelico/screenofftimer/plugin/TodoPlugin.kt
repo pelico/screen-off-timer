@@ -101,7 +101,7 @@ class TodoPlugin : Plugin {
                 setOnClickListener { toggle(item.id) }
             }
             val del = TextView(ctx).apply {
-                text = "删除"
+                setText("删除")
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Ui.INK3)
                 setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))

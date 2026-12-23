@@ -1,6 +1,7 @@
 package com.pelico.screenofftimer
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -151,7 +152,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onNewIntent(android.content.Intent intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == TrafficWidget.ACTION_OPEN_TODO) {
