@@ -108,10 +108,10 @@ object LocationQueue {
                         batchSent++
                         Prefs.recordLocSent(ctx)
                     } else if (error == "HTTP 400") {
-                        // 400 是永久错误（如旧设备 ID 已不存在），丢弃该点，避免卡死整条队列
+                        // 400 是永久错误（如旧设备 ID 已不存在），丢弃该点，避免卡死整条队列；
+                        // 属数据无效而非同步失败，不计入失败次数，仅保留错误供界面提示
                         batchSent++
                         lastDrainError = error
-                        Prefs.recordLocFail(ctx, error)
                         DebugLog.w("loc backlog dropped invalid point: $error")
                     } else {
                         lastDrainError = error
