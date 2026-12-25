@@ -76,7 +76,7 @@ object KeepAlive {
         if (com.pelico.screenofftimer.Prefs.getLocEnabled(context)) {
             val loc = com.pelico.screenofftimer.LocationService.hasLocationPermission(context) &&
                     com.pelico.screenofftimer.LocationService.hasBackgroundLocation(context)
-            items.add(Item("后台定位权限", "定位页选「始终允许」，息屏后持续采集", loc, true, action = "后台定位权限"))
+            items.add(Item("后台定位权限", "「防丢」页选「始终允许」，息屏后持续采集", loc, true, action = "后台定位权限"))
         }
         return items
     }

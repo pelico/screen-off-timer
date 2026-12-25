@@ -31,11 +31,11 @@ import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.Ui
 import kotlin.concurrent.thread
 
-/** 定位上报插件：周期采集位置，经 Traccar OsmAnd HTTP 协议上报，断网落盘补发。 */
+/** 防丢插件：周期采集位置，经 Traccar OsmAnd HTTP 协议上报，断网落盘补发。 */
 class LocationPlugin : Plugin {
     override val id = "location"
-    override val title = "定位上报"
-    override val tabTitle = "定位"
+    override val title = "防丢"
+    override val tabTitle = "防丢"
 
     private var activity: Activity? = null
     private lateinit var etServer: EditText
@@ -54,7 +54,7 @@ class LocationPlugin : Plugin {
     override fun createView(context: Context): View {
         activity = context as? Activity
         val (scroll, box) = Ui.scrollable(context)
-        box.addView(Ui.title(context, "定位上报"))
+        box.addView(Ui.title(context, "防丢"))
 
         statusBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -65,7 +65,7 @@ class LocationPlugin : Plugin {
         box.addView(statusBox)
 
         swEnable = Ui.toggleRow(
-            context, box, "启用定位上报", "周期采集并同步到 Traccar 地图",
+            context, box, "启用防丢", "周期采集并同步到 Traccar 地图，随时找回设备",
             checked = Prefs.getLocEnabled(context), bold = true
         ) { checked ->
             if (!suppressSwitch) onToggle(checked)

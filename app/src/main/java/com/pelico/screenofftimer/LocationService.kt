@@ -25,7 +25,7 @@ import com.pelico.screenofftimer.core.OsmAndSender
 import kotlin.concurrent.thread
 
 /**
- * 定位上报前台服务（foregroundServiceType="location"）：
+ * 防丢前台服务（foregroundServiceType="location"）：
  * 周期采集 WGS-84 位置 → 按 OsmAnd HTTP 协议发给 Traccar；
  * 断网时落盘到 LocationQueue，恢复后按先后顺序补发。
  * 只持短时 WakeLock，不常驻唤醒锁。
@@ -329,7 +329,7 @@ class LocationService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "定位上报", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "防丢", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -359,7 +359,7 @@ class LocationService : Service() {
         }
         return builder
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("定位上报运行中")
+            .setContentTitle("防丢运行中")
             .setContentText(desc)
             .setContentIntent(pi)
             .setOngoing(true)

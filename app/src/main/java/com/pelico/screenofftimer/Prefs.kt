@@ -169,7 +169,7 @@ object Prefs {
         prefs(context).edit().putBoolean(KEY_SMS_META_SCREEN, on).apply()
     }
 
-    // ---------- 定位上报（Traccar / OsmAnd HTTP） ----------
+    // ---------- 防丢（Traccar / OsmAnd HTTP） ----------
     fun getLocEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_LOC_ENABLED, false)
 
     fun setLocEnabled(context: Context, enabled: Boolean) {

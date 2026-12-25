@@ -23,7 +23,7 @@ class BootReceiver : BroadcastReceiver() {
         }
         // 开机后重建未到期的待办提醒（AlarmManager 在重启后清空）
         TodoReminder.rescheduleAll(context)
-        // 开机后恢复定位上报并补发离线定位点
+        // 开机后恢复防丢上报并补发离线定位点
         if (Prefs.getLocEnabled(context)) {
             LocationService.start(context)
             LocationQueue.drain(context)
