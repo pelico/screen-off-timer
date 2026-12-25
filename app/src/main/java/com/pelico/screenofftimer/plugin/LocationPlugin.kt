@@ -71,65 +71,6 @@ class LocationPlugin : Plugin {
             if (!suppressSwitch) onToggle(checked)
         }
 
-        // ── 同步通道 ──
-        val card = Ui.card(context)
-        card.addView(Ui.section(context, "同步通道"))
-        etServer = Ui.field(context, "http://100.100.1.5:5055", 1)
-        etServer.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        card.addView(etServer)
-        card.addView(Ui.hint(context, "填同步服务地址与端口，通常 5055；坐标直传"))
-
-        etDeviceId = Ui.field(context, "设备唯一 ID，如 demo-phone-001", 1)
-        card.addView(etDeviceId)
-        card.addView(Ui.hint(context, "须与同步服务里「设备 → 唯一标识」一致"))
-
-        etInterval = Ui.field(context, "同步间隔（秒，最小 60）", 1)
-        etInterval.inputType = InputType.TYPE_CLASS_NUMBER
-        card.addView(etInterval)
-
-        etAccuracy = Ui.field(context, "精度上限（米，默认 100）", 1)
-        etAccuracy.inputType = InputType.TYPE_CLASS_NUMBER
-        card.addView(etAccuracy)
-
-        etMinMeters = Ui.field(context, "最小移动距离（米，默认 15）", 1)
-        etMinMeters.inputType = InputType.TYPE_CLASS_NUMBER
-        card.addView(etMinMeters)
-
-        swGps = Ui.toggleRow(context, card, "优先 GPS", "更准但更耗电，关闭时优先网络",
-            checked = Prefs.getLocUseGps(context)) { on ->
-            Prefs.setLocUseGps(context, on)
-            DebugLog.i("loc use gps=$on")
-        }
-        swBattery = Ui.toggleRow(context, card, "附带电量", "随位置一并同步",
-            checked = Prefs.getLocSendBattery(context)) { on ->
-            Prefs.setLocSendBattery(context, on)
-            DebugLog.i("loc send battery=$on")
-        }
-        swBackoff = Ui.toggleRow(context, card, "静止省电退避", "静止 30 分钟后降到 10 / 30 分钟，移动即恢复",
-            checked = Prefs.getLocBackoffEnabled(context)) { on ->
-            Prefs.setLocBackoffEnabled(context, on)
-            if (Prefs.getLocEnabled(context) && LocationService.isRunning()) LocationService.start(context)
-            DebugLog.i("loc backoff enabled=$on")
-        }
-
-        val btnRow = Ui.row(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = Ui.dp(context, 12) }
-        }
-        val btnSave = Ui.btn(context, "保存配置").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginEnd = Ui.dp(context, 5) }
-        }
-        val btnTest = Ui.btn(context, "立即同步").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginStart = Ui.dp(context, 5) }
-        }
-        btnSave.setOnClickListener { saveConfig() }
-        btnTest.setOnClickListener { sendTest() }
-        btnRow.addView(btnSave)
-        btnRow.addView(btnTest)
-        card.addView(btnRow)
-        box.addView(card)
-
         // ── 离线队列 ──
         val cardQueue = Ui.card(context)
         cardQueue.addView(Ui.section(context, "离线队列"))
@@ -166,9 +107,65 @@ class LocationPlugin : Plugin {
         qRow.addView(btnDrain)
         qRow.addView(btnClear)
         cardQueue.addView(qRow)
+        cardQueue.addView(Ui.hint(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
         box.addView(cardQueue)
-        Ui.collapsible(context, box, "离线队列说明") { c ->
-            c.addView(Ui.body(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
+
+        // ── 同步通道（折叠）──
+        Ui.collapsible(context, box, "同步通道") { card ->
+            etServer = Ui.field(context, "http://100.100.1.5:5055", 1)
+            etServer.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            card.addView(etServer)
+            card.addView(Ui.hint(context, "填同步服务地址与端口，通常 5055；坐标直传"))
+
+            etDeviceId = Ui.field(context, "设备唯一 ID，如 demo-phone-001", 1)
+            card.addView(etDeviceId)
+            card.addView(Ui.hint(context, "须与同步服务里「设备 → 唯一标识」一致"))
+
+            etInterval = Ui.field(context, "同步间隔（秒，最小 60）", 1)
+            etInterval.inputType = InputType.TYPE_CLASS_NUMBER
+            card.addView(etInterval)
+
+            etAccuracy = Ui.field(context, "精度上限（米，默认 100）", 1)
+            etAccuracy.inputType = InputType.TYPE_CLASS_NUMBER
+            card.addView(etAccuracy)
+
+            etMinMeters = Ui.field(context, "最小移动距离（米，默认 15）", 1)
+            etMinMeters.inputType = InputType.TYPE_CLASS_NUMBER
+            card.addView(etMinMeters)
+
+            swGps = Ui.toggleRow(context, card, "优先 GPS", "更准但更耗电，关闭时优先网络",
+                checked = Prefs.getLocUseGps(context)) { on ->
+                Prefs.setLocUseGps(context, on)
+                DebugLog.i("loc use gps=$on")
+            }
+            swBattery = Ui.toggleRow(context, card, "附带电量", "随位置一并同步",
+                checked = Prefs.getLocSendBattery(context)) { on ->
+                Prefs.setLocSendBattery(context, on)
+                DebugLog.i("loc send battery=$on")
+            }
+            swBackoff = Ui.toggleRow(context, card, "静止省电退避", "静止 30 分钟后降到 10 / 30 分钟，移动即恢复",
+                checked = Prefs.getLocBackoffEnabled(context)) { on ->
+                Prefs.setLocBackoffEnabled(context, on)
+                if (Prefs.getLocEnabled(context) && LocationService.isRunning()) LocationService.start(context)
+                DebugLog.i("loc backoff enabled=$on")
+            }
+
+            val btnRow = Ui.row(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = Ui.dp(context, 12) }
+            }
+            val btnSave = Ui.btn(context, "保存配置").apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginEnd = Ui.dp(context, 5) }
+            }
+            val btnTest = Ui.btn(context, "立即同步").apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginStart = Ui.dp(context, 5) }
+            }
+            btnSave.setOnClickListener { saveConfig() }
+            btnTest.setOnClickListener { sendTest() }
+            btnRow.addView(btnSave)
+            btnRow.addView(btnTest)
+            card.addView(btnRow)
         }
 
         Ui.collapsible(context, box, "同步服务怎么配") { c ->
