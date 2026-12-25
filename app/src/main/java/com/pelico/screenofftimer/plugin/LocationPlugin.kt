@@ -166,8 +166,10 @@ class LocationPlugin : Plugin {
         qRow.addView(btnDrain)
         qRow.addView(btnClear)
         cardQueue.addView(qRow)
-        cardQueue.addView(Ui.hint(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
         box.addView(cardQueue)
+        Ui.collapsible(context, box, "离线队列说明") { c ->
+            c.addView(Ui.body(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
+        }
 
         Ui.collapsible(context, box, "同步服务怎么配") { c ->
             c.addView(Ui.body(context,
