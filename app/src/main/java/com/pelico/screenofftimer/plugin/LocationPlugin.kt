@@ -326,7 +326,6 @@ class LocationPlugin : Plugin {
             Toast.makeText(ctx, "系统定位未开启，请打开定位开关后再试", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(ctx, "正在获取新定位…", Toast.LENGTH_SHORT).show()
         val handler = Handler(Looper.getMainLooper())
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
@@ -347,14 +346,21 @@ class LocationPlugin : Plugin {
         }
         handler.postDelayed({
             try { lm.removeUpdates(listener) } catch (_: Exception) {}
-            Toast.makeText(ctx, "获取新定位超时，请到室外或打开系统定位后再试", Toast.LENGTH_LONG).show()
+            toastIfVisible("获取新定位超时，请到室外或打开系统定位后再试", Toast.LENGTH_LONG)
         }, 20_000L)
+    }
+
+    /** Toast 是系统级气泡，后台也会盖在其他 App 上；异步回调只在页面可见时提示。 */
+    private fun toastIfVisible(text: String, duration: Int = Toast.LENGTH_SHORT) {
+        val act = activity
+        if (act != null && !act.isFinishing && act.hasWindowFocus()) {
+            Toast.makeText(act, text, duration).show()
+        }
     }
 
     private fun doSendTest(ctx: Context, server: String, deviceId: String, location: Location) {
         val battery = if (Prefs.getLocSendBattery(ctx)) OsmAndSender.batteryPct(ctx) else null
         val query = OsmAndSender.buildQuery(deviceId, location, battery)
-        Toast.makeText(ctx, "上报中…", Toast.LENGTH_SHORT).show()
         val act = activity
         thread {
             val error = OsmAndSender.send(server, query)
@@ -366,10 +372,9 @@ class LocationPlugin : Plugin {
             act?.runOnUiThread {
                 if (error == null) {
                     DebugLog.i("loc test sent ok")
-                    Toast.makeText(act, "上报成功，检查 Traccar 地图", Toast.LENGTH_SHORT).show()
                 } else {
                     DebugLog.e("loc test failed: $error")
-                    Toast.makeText(act, "失败：$error，已加入离线队列", Toast.LENGTH_LONG).show()
+                    toastIfVisible("失败：$error，已加入离线队列", Toast.LENGTH_LONG)
                 }
                 refreshStatus()
             }
