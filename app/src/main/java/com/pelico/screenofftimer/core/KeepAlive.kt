@@ -65,7 +65,7 @@ object KeepAlive {
             true
         }
         val ignoreBattery = pm.isIgnoringBatteryOptimizations(context.packageName)
-        return listOf(
+        val items = mutableListOf(
             Item("设备管理器", "到点自动熄屏所必需", admin, true),
             Item("悬浮窗权限", "显示倒计时悬浮窗", overlay, true),
             Item("通知权限", "前台服务常驻通知", notif, true),
@@ -73,6 +73,12 @@ object KeepAlive {
             brandItem(),
             Item("开机自启", "BOOT_COMPLETED 已注册，受 ROM 自启开关约束", true, false)
         )
+        if (com.pelico.screenofftimer.Prefs.getLocEnabled(context)) {
+            val loc = com.pelico.screenofftimer.LocationService.hasLocationPermission(context) &&
+                    com.pelico.screenofftimer.LocationService.hasBackgroundLocation(context)
+            items.add(Item("后台定位权限", "定位页选「始终允许」，息屏后持续采集", loc, true, action = "后台定位权限"))
+        }
+        return items
     }
 
     /** 引导跳到对应系统设置页；返回是否成功发起。 */
@@ -134,6 +140,23 @@ object KeepAlive {
             }
             "autostart", "厂商自启动 / 后台运行" -> {
                 openAutoStart(context)
+                true
+            }
+            "后台定位权限" -> {
+                val fine = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                val bg = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && fine && !bg && context is Activity) {
+                    context.requestPermissions(
+                        arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 202
+                    )
+                } else {
+                    openAppDetails(context)
+                }
                 true
             }
             else -> {

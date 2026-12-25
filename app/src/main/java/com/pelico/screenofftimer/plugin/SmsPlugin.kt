@@ -194,37 +194,6 @@ class SmsPlugin : Plugin {
         cardFilter.addView(etFilterKw)
         box.addView(cardFilter)
 
-        // ── 实时性 ──
-        val cardKeep = Ui.card(context)
-        cardKeep.addView(TextView(context).apply {
-            text = "实时性保障"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Ui.INK2)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        cardKeep.addView(Ui.hint(context, "系统省电模式会限制后台网络，转发可能延迟"))
-        val btnBattery = Ui.btn(context, "电池白名单").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
-                topMargin = Ui.dp(context, 8); marginEnd = Ui.dp(context, 5)
-            }
-        }
-        val btnAutoStart = Ui.btn(context, "自启动管理").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
-                topMargin = Ui.dp(context, 8); marginStart = Ui.dp(context, 5)
-            }
-        }
-        btnBattery.setOnClickListener {
-            val ctx = activity ?: return@setOnClickListener
-            KeepAlive.guide(ctx, KeepAlive.Item("忽略电池优化", "", true, true))
-        }
-        btnAutoStart.setOnClickListener {
-            val ctx = activity ?: return@setOnClickListener
-            KeepAlive.guide(ctx, KeepAlive.Item("厂商自启动 / 后台运行", "", false, true))
-        }
-        cardKeep.addView(btnBattery)
-        cardKeep.addView(btnAutoStart)
-        box.addView(cardKeep)
-
         // ── 帮助（折叠）──
         Ui.collapsible(context, box, "机器人怎么配") { c ->
             c.addView(Ui.body(context,

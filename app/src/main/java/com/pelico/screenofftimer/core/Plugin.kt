@@ -19,4 +19,7 @@ interface Plugin {
 
     fun onResume() {}
     fun onPause() {}
+
+    /** 宿主 Activity 的运行时权限结果转发；默认忽略。 */
+    fun onPermissionsResult(requestCode: Int, grantResults: IntArray) {}
 }

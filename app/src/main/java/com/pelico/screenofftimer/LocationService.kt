@@ -1,0 +1,372 @@
+package com.pelico.screenofftimer
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import com.pelico.screenofftimer.core.DebugLog
+import com.pelico.screenofftimer.core.LocationQueue
+import com.pelico.screenofftimer.core.OsmAndSender
+import kotlin.concurrent.thread
+
+/**
+ * 定位上报前台服务（foregroundServiceType="location"）：
+ * 周期采集 WGS-84 位置 → 按 OsmAnd HTTP 协议发给 Traccar；
+ * 断网时落盘到 LocationQueue，恢复后按先后顺序补发。
+ * 只持短时 WakeLock，不常驻唤醒锁。
+ */
+class LocationService : Service() {
+
+    companion object {
+        private const val CHANNEL_ID = "location_report"
+        private const val NOTIFICATION_ID = 1002
+        private const val STATIONARY_MS = 30L * 60 * 1000L
+        private const val ANCHOR_MOVE_MIN_METERS = 25
+
+        @Volatile
+        private var instance: LocationService? = null
+
+        @Volatile
+        private var lastFixLocation: Location? = null
+
+        fun lastFix(): Location? = lastFixLocation
+
+        fun isRunning(): Boolean = instance != null
+
+        fun hasLocationPermission(context: Context): Boolean {
+            val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+            val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+            return fine == PackageManager.PERMISSION_GRANTED ||
+                    coarse == PackageManager.PERMISSION_GRANTED
+        }
+
+        fun hasBackgroundLocation(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                    context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+
+        fun configured(context: Context): Boolean =
+            Prefs.getLocServer(context).isNotBlank() && Prefs.getLocDeviceId(context).isNotBlank()
+
+        /** 退避等级 0/1/2 对应的实际周期（默认 5/10/30 分钟；自定义周期不会变得更短）。 */
+        fun intervalForLevel(context: Context, level: Int): Long {
+            val base = Prefs.getLocIntervalSec(context)
+            if (!Prefs.getLocBackoffEnabled(context)) return base
+            return when (level) {
+                1 -> maxOf(base, 600L)
+                2 -> maxOf(base, 1800L)
+                else -> base
+            }
+        }
+
+        fun effectiveIntervalSec(context: Context): Long =
+            intervalForLevel(context, Prefs.getLocBackoffLevel(context))
+
+        private fun distanceMeters(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
+            val dLat = (bLat - aLat) * 111_320.0
+            val dLon = (bLon - aLon) * 111_320.0 * kotlin.math.cos(Math.toRadians(bLat))
+            return kotlin.math.hypot(dLat, dLon)
+        }
+
+        fun start(context: Context) {
+            if (!Prefs.getLocEnabled(context) || !hasLocationPermission(context) || !configured(context)) return
+            val intent = Intent(context, LocationService::class.java)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                DebugLog.e("LocationService start failed", e)
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, LocationService::class.java))
+        }
+
+        /** 定时心跳：补发离线队列，并在系统定位回调停摆时用最近一次有效定位兜底。 */
+        fun poll(context: Context) {
+            if (!Prefs.getLocEnabled(context) || !hasLocationPermission(context)) return
+            if (instance == null) {
+                start(context)
+            } else {
+                instance?.onTick()
+            }
+        }
+
+        /** 处理一条定位：过滤精度与频次 → 入队 → 异步补发。 */
+        fun handleLocation(context: Context, location: Location) {
+            if (!Prefs.getLocEnabled(context) || !hasLocationPermission(context) || !configured(context)) return
+            val accuracy = location.accuracy
+            val maxAccuracy = Prefs.getLocAccuracyMax(context).toFloat()
+            if (accuracy > maxAccuracy && accuracy > 0f) {
+                DebugLog.d("loc ignored: accuracy=${accuracy.toInt()}m > $maxAccuracy")
+                return
+            }
+            val now = System.currentTimeMillis()
+            if (now - location.time > 600_000L) {
+                DebugLog.d("loc ignored: stale fix ${(now - location.time) / 1000}s old")
+                return
+            }
+            val baseMs = Prefs.getLocIntervalSec(context) * 1000L
+            val last = Prefs.getLocLastFixTime(context)
+
+            // 静止锚点：记录最近一次真正移动的位置与时间；GPS 漂移不应重置退避
+            val anchor = Prefs.getLocAnchor(context)
+            val moveThreshold = Prefs.getLocMinMeters(context).coerceAtLeast(ANCHOR_MOVE_MIN_METERS)
+            val moved = anchor.third > 0L && anchor.first != 0f && anchor.second != 0f &&
+                    distanceMeters(
+                        anchor.first.toDouble(), anchor.second.toDouble(),
+                        location.latitude, location.longitude
+                    ) >= moveThreshold
+            val stationaryMs = if (anchor.third > 0L) now - anchor.third else 0L
+            val level = if (!Prefs.getLocBackoffEnabled(context) || moved || stationaryMs < STATIONARY_MS) {
+                0
+            } else if (stationaryMs >= STATIONARY_MS * 2) {
+                2
+            } else {
+                1
+            }
+            val intervalMs = intervalForLevel(context, level) * 1000L
+
+            if (last > 0L) {
+                val wasBackoff = Prefs.getLocBackoffLevel(context) > 0
+                // 从退避中恢复：立即上报一次；移动中按 3/4 基础周期；静止按当前退避周期
+                val minGap = when {
+                    moved && wasBackoff -> 60_000L
+                    moved -> baseMs * 3 / 4
+                    else -> intervalMs
+                }
+                if (now - last < minGap) return
+            }
+
+            val battery = if (Prefs.getLocSendBattery(context)) OsmAndSender.batteryPct(context) else null
+            val query = OsmAndSender.buildQuery(Prefs.getLocDeviceId(context), location, battery)
+            lastFixLocation = location
+            LocationQueue.enqueue(context, now / 1000L, query)
+            Prefs.setLocLastFixTime(context, now)
+            Prefs.setLocLastPos(context, location.latitude.toFloat(), location.longitude.toFloat())
+            if (moved || anchor.third == 0L) {
+                Prefs.setLocAnchor(context, location.latitude.toFloat(), location.longitude.toFloat(), now)
+            }
+            if (level != Prefs.getLocBackoffLevel(context)) {
+                Prefs.setLocBackoffLevel(context, level)
+                instance?.reschedule()
+                DebugLog.i("loc backoff level=$level interval=${intervalMs / 1000}s")
+            }
+            instance?.refreshNotification()
+            DebugLog.i("loc fixed: ${location.latitude},${location.longitude} acc=${accuracy.toInt()}m level=$level")
+
+            withWakeLock(context) { LocationQueue.drainBlocking(context) }
+        }
+
+        /** 短时 WakeLock 包裹一次补发，避免后台线程被 Doze 挂起。 */
+        private fun withWakeLock(context: Context, block: () -> Unit) {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreenOffTimer::loc_drain")
+            wl.acquire(60_000L)
+            try {
+                block()
+            } catch (e: Exception) {
+                DebugLog.e("loc drain crashed", e)
+            } finally {
+                try { wl.release() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private lateinit var locationManager: LocationManager
+    private lateinit var alarmManager: AlarmManager
+    private lateinit var notificationManager: NotificationManager
+    private lateinit var tickPi: PendingIntent
+    private var handlerThread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var scheduled = false
+
+    private val listener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = handleLocation(this@LocationService, location)
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) { schedule() }
+    }
+
+    /** 被动定位：别的 App 或系统拿到定位时顺带收到，不额外唤醒 GPS，用于尽早发现移动。 */
+    private val passiveListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = handleLocation(this@LocationService, location)
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        DebugLog.init(applicationContext)
+        instance = this
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+        notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        createChannel()
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        tickPi = PendingIntent.getBroadcast(
+            this, 0, Intent(this, LocationTickReceiver::class.java).setAction(LocationTickReceiver.ACTION_TICK), flags
+        )
+        val ht = HandlerThread("ScreenOffTimer:loc").apply { start() }
+        handlerThread = ht
+        handler = Handler(ht.looper)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService 后必须先调用 startForeground，否则系统判定 FGS 启动失败
+        startForeground(NOTIFICATION_ID, buildNotification())
+        handler?.post { schedule() }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        cancelSchedule()
+        handlerThread?.quitSafely()
+        handlerThread = null
+        handler = null
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    private fun currentProvider(): String {
+        val gps = LocationManager.GPS_PROVIDER
+        val net = LocationManager.NETWORK_PROVIDER
+        return when {
+            Prefs.getLocUseGps(this) && locationManager.isProviderEnabled(gps) -> gps
+            locationManager.isProviderEnabled(net) -> net
+            locationManager.isProviderEnabled(gps) -> gps
+            else -> net
+        }
+    }
+
+    private fun schedule() {
+        if (!Prefs.getLocEnabled(this) || !hasLocationPermission(this)) {
+            stopSelf()
+            return
+        }
+        cancelSchedule()
+        val intervalMs = effectiveIntervalSec(this) * 1000L
+        try {
+            locationManager.requestLocationUpdates(
+                currentProvider(), intervalMs, 0f, listener, handler!!.looper
+            )
+            try {
+                locationManager.requestLocationUpdates(
+                    LocationManager.PASSIVE_PROVIDER, 0L, 0f, passiveListener, handler!!.looper
+                )
+            } catch (_: Exception) {}
+            alarmManager.setInexactRepeating(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + intervalMs, intervalMs, tickPi
+            )
+            scheduled = true
+            DebugLog.i("loc schedule ok, interval=${intervalMs / 1000}s level=${Prefs.getLocBackoffLevel(this)}")
+        } catch (e: SecurityException) {
+            DebugLog.e("loc permission revoked", e)
+            stopSelf()
+        }
+    }
+
+    /** 退避等级或配置变化时重新投递采样与心跳周期。 */
+    private fun reschedule() {
+        handler?.post { schedule() }
+    }
+
+    private fun cancelSchedule() {
+        if (!scheduled) return
+        try { locationManager.removeUpdates(listener) } catch (_: Exception) {}
+        try { locationManager.removeUpdates(passiveListener) } catch (_: Exception) {}
+        alarmManager.cancel(tickPi)
+        scheduled = false
+    }
+
+    private fun onTick() {
+        if (!Prefs.getLocEnabled(this) || !hasLocationPermission(this)) {
+            stopSelf()
+            return
+        }
+        withWakeLock(this) {
+            LocationQueue.drainBlocking(this)
+            val now = System.currentTimeMillis()
+            val intervalMs = effectiveIntervalSec(this) * 1000L
+            val last = Prefs.getLocLastFixTime(this)
+            if (last > 0L && now - last < intervalMs * 3 / 4) return@withWakeLock
+            // 用系统缓存的最近一次定位兜底（必须足够新鲜，避免补发旧坐标）
+            val cached = try { locationManager.getLastKnownLocation(currentProvider()) } catch (_: Exception) { null }
+            if (cached != null && now - cached.time < 600_000L) {
+                handleLocation(this, cached)
+            }
+        }
+        refreshNotification()
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "定位上报", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val last = Prefs.getLocLastFixTime(this)
+        val level = Prefs.getLocBackoffLevel(this)
+        val backoffTag = if (level > 0 && Prefs.getLocBackoffEnabled(this)) {
+            "静止退避 ${effectiveIntervalSec(this) / 60} 分钟 · "
+        } else ""
+        val desc = if (last > 0L) {
+            val ago = (System.currentTimeMillis() - last) / 1000L
+            "设备 ${Prefs.getLocDeviceId(this)} · $backoffTag${if (ago < 60) "刚刚上报" else "$ago 秒前上报"}"
+        } else {
+            "设备 ${Prefs.getLocDeviceId(this)} · 等待首次定位"
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("Deprecation")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("定位上报运行中")
+            .setContentText(desc)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun refreshNotification() {
+        notificationManager.notify(NOTIFICATION_ID, buildNotification())
+    }
+}

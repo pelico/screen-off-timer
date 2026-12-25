@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
+import java.util.Date
+import java.util.Locale
 
 object Prefs {
     private const val NAME = "screen_off_timer"
@@ -25,6 +27,28 @@ object Prefs {
     private const val KEY_SMS_META_BATTERY = "sms_meta_battery"
     private const val KEY_SMS_META_NETWORK = "sms_meta_network"
     private const val KEY_SMS_META_SCREEN = "sms_meta_screen"
+    private const val KEY_LOC_ENABLED = "loc_enabled"
+    private const val KEY_LOC_SERVER = "loc_server"
+    private const val KEY_LOC_DEVICE_ID = "loc_device_id"
+    private const val KEY_LOC_INTERVAL_SEC = "loc_interval_sec"
+    private const val KEY_LOC_ACCURACY_MAX = "loc_accuracy_max"
+    private const val KEY_LOC_MIN_METERS = "loc_min_meters"
+    private const val KEY_LOC_USE_GPS = "loc_use_gps"
+    private const val KEY_LOC_SEND_BATTERY = "loc_send_battery"
+    private const val KEY_LOC_LAST_FIX_TIME = "loc_last_fix_time"
+    private const val KEY_LOC_LAST_LAT = "loc_last_lat"
+    private const val KEY_LOC_LAST_LON = "loc_last_lon"
+    private const val KEY_LOC_ANCHOR_LAT = "loc_anchor_lat"
+    private const val KEY_LOC_ANCHOR_LON = "loc_anchor_lon"
+    private const val KEY_LOC_ANCHOR_TIME = "loc_anchor_time"
+    private const val KEY_LOC_BACKOFF_ENABLED = "loc_backoff_enabled"
+    private const val KEY_LOC_BACKOFF_LEVEL = "loc_backoff_level"
+    private const val KEY_LOC_SENT_COUNT = "loc_sent_count"
+    private const val KEY_LOC_FAIL_COUNT = "loc_fail_count"
+    private const val KEY_LOC_LAST_SENT_TIME = "loc_last_sent_time"
+    private const val KEY_LOC_LAST_ERROR = "loc_last_error"
+    private const val KEY_LOC_TODAY_COUNT = "loc_today_count"
+    private const val KEY_LOC_TODAY_DATE = "loc_today_date"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -143,6 +167,136 @@ object Prefs {
 
     fun setSmsMetaScreen(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_SMS_META_SCREEN, on).apply()
+    }
+
+    // ---------- 定位上报（Traccar / OsmAnd HTTP） ----------
+    fun getLocEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_LOC_ENABLED, false)
+
+    fun setLocEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOC_ENABLED, enabled).apply()
+    }
+
+    fun getLocServer(context: Context): String =
+        prefs(context).getString(KEY_LOC_SERVER, "http://100.100.1.5:5055").orEmpty()
+
+    fun setLocServer(context: Context, server: String) {
+        prefs(context).edit().putString(KEY_LOC_SERVER, server.trim().trimEnd('/')).apply()
+    }
+
+    fun getLocDeviceId(context: Context): String =
+        prefs(context).getString(KEY_LOC_DEVICE_ID, "demo-phone-001").orEmpty()
+
+    fun setLocDeviceId(context: Context, deviceId: String) {
+        prefs(context).edit().putString(KEY_LOC_DEVICE_ID, deviceId.trim()).apply()
+    }
+
+    fun getLocIntervalSec(context: Context): Long =
+        prefs(context).getLong(KEY_LOC_INTERVAL_SEC, 300L).coerceIn(60L, 86_400L)
+
+    fun setLocIntervalSec(context: Context, seconds: Long) {
+        prefs(context).edit().putLong(KEY_LOC_INTERVAL_SEC, seconds.coerceIn(60L, 86_400L)).apply()
+    }
+
+    fun getLocAccuracyMax(context: Context): Int =
+        prefs(context).getInt(KEY_LOC_ACCURACY_MAX, 100).coerceIn(10, 2000)
+
+    fun setLocAccuracyMax(context: Context, meters: Int) {
+        prefs(context).edit().putInt(KEY_LOC_ACCURACY_MAX, meters.coerceIn(10, 2000)).apply()
+    }
+
+    fun getLocMinMeters(context: Context): Int =
+        prefs(context).getInt(KEY_LOC_MIN_METERS, 15).coerceIn(0, 1000)
+
+    fun setLocMinMeters(context: Context, meters: Int) {
+        prefs(context).edit().putInt(KEY_LOC_MIN_METERS, meters.coerceIn(0, 1000)).apply()
+    }
+
+    fun getLocUseGps(context: Context): Boolean = prefs(context).getBoolean(KEY_LOC_USE_GPS, false)
+
+    fun setLocUseGps(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOC_USE_GPS, on).apply()
+    }
+
+    fun getLocSendBattery(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LOC_SEND_BATTERY, true)
+
+    fun setLocSendBattery(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOC_SEND_BATTERY, on).apply()
+    }
+
+    fun getLocLastFixTime(context: Context): Long =
+        prefs(context).getLong(KEY_LOC_LAST_FIX_TIME, 0L)
+
+    fun setLocLastFixTime(context: Context, time: Long) {
+        prefs(context).edit().putLong(KEY_LOC_LAST_FIX_TIME, time).apply()
+    }
+
+    fun getLocLastLat(context: Context): Float = prefs(context).getFloat(KEY_LOC_LAST_LAT, 0f)
+
+    fun getLocLastLon(context: Context): Float = prefs(context).getFloat(KEY_LOC_LAST_LON, 0f)
+
+    fun setLocLastPos(context: Context, lat: Float, lon: Float) {
+        prefs(context).edit().putFloat(KEY_LOC_LAST_LAT, lat).putFloat(KEY_LOC_LAST_LON, lon).apply()
+    }
+
+    /** 静止判定锚点：最近一次真正移动的位置与时间。 */
+    fun getLocAnchor(context: Context): Triple<Float, Float, Long> {
+        val p = prefs(context)
+        return Triple(p.getFloat(KEY_LOC_ANCHOR_LAT, 0f), p.getFloat(KEY_LOC_ANCHOR_LON, 0f),
+            p.getLong(KEY_LOC_ANCHOR_TIME, 0L))
+    }
+
+    fun setLocAnchor(context: Context, lat: Float, lon: Float, time: Long) {
+        prefs(context).edit()
+            .putFloat(KEY_LOC_ANCHOR_LAT, lat)
+            .putFloat(KEY_LOC_ANCHOR_LON, lon)
+            .putLong(KEY_LOC_ANCHOR_TIME, time)
+            .apply()
+    }
+
+    fun getLocBackoffEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LOC_BACKOFF_ENABLED, true)
+
+    fun setLocBackoffEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOC_BACKOFF_ENABLED, on).apply()
+    }
+
+    fun getLocBackoffLevel(context: Context): Int =
+        prefs(context).getInt(KEY_LOC_BACKOFF_LEVEL, 0).coerceIn(0, 2)
+
+    fun setLocBackoffLevel(context: Context, level: Int) {
+        prefs(context).edit().putInt(KEY_LOC_BACKOFF_LEVEL, level.coerceIn(0, 2)).apply()
+    }
+
+    fun getLocSentCount(context: Context): Long = prefs(context).getLong(KEY_LOC_SENT_COUNT, 0L)
+    fun getLocFailCount(context: Context): Long = prefs(context).getLong(KEY_LOC_FAIL_COUNT, 0L)
+    fun getLocLastSentTime(context: Context): Long = prefs(context).getLong(KEY_LOC_LAST_SENT_TIME, 0L)
+    fun getLocLastError(context: Context): String =
+        prefs(context).getString(KEY_LOC_LAST_ERROR, "").orEmpty()
+    fun getLocTodayCount(context: Context): Long {
+        val p = prefs(context)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        return if (p.getString(KEY_LOC_TODAY_DATE, "") == today)
+            p.getLong(KEY_LOC_TODAY_COUNT, 0L) else 0L
+    }
+
+    fun recordLocSent(context: Context) {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val todayCount = getLocTodayCount(context) + 1
+        prefs(context).edit()
+            .putLong(KEY_LOC_SENT_COUNT, getLocSentCount(context) + 1)
+            .putLong(KEY_LOC_LAST_SENT_TIME, System.currentTimeMillis())
+            .putString(KEY_LOC_LAST_ERROR, "")
+            .putString(KEY_LOC_TODAY_DATE, today)
+            .putLong(KEY_LOC_TODAY_COUNT, todayCount)
+            .apply()
+    }
+
+    fun recordLocFail(context: Context, error: String) {
+        prefs(context).edit()
+            .putLong(KEY_LOC_FAIL_COUNT, getLocFailCount(context) + 1)
+            .putString(KEY_LOC_LAST_ERROR, error.take(120))
+            .apply()
     }
 }
 

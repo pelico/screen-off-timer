@@ -17,7 +17,7 @@ import com.pelico.screenofftimer.core.PluginRegistry
 import com.pelico.screenofftimer.core.SwipePager
 import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.Ui
-import com.pelico.screenofftimer.plugin.PlaceholderPlugin
+import com.pelico.screenofftimer.plugin.LocationPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
 import com.pelico.screenofftimer.plugin.SmsPlugin
@@ -68,9 +68,7 @@ class MainActivity : Activity() {
         PluginRegistry.register(TodoPlugin())
         PluginRegistry.register(ScreenOffPlugin())
         PluginRegistry.register(SmsPlugin())
-        PluginRegistry.register(
-            PlaceholderPlugin("location", "定位上报", "定位", "按周期或事件上报设备位置。")
-        )
+        PluginRegistry.register(LocationPlugin())
         PluginRegistry.register(SettingsPlugin())
     }
 
@@ -154,6 +152,12 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 供插件跳转到「设置 → 保活自检」等共用入口。 */
+    fun openSettingsTab() {
+        val idx = plugins.indexOfFirst { it.id == "settings" }
+        if (idx >= 0) pager.setCurrent(idx)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -173,5 +177,16 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         if (currentId.isNotBlank()) PluginRegistry.get(currentId)?.onPause()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (currentId.isNotBlank()) {
+            PluginRegistry.get(currentId)?.onPermissionsResult(requestCode, grantResults)
+        }
     }
 }
