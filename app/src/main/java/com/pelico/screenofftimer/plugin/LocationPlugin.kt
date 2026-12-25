@@ -148,9 +148,13 @@ class LocationPlugin : Plugin {
         }
         btnDrain.setOnClickListener {
             val ctx = activity ?: return@setOnClickListener
-            LocationQueue.drain(ctx) { count ->
+            LocationQueue.drain(ctx) { count, err ->
                 refreshStatus()
-                toastIfVisible(if (count > 0) "已补发 $count 条" else "没有可补发的定位点")
+                when {
+                    count > 0 -> toastIfVisible("已补发 $count 条")
+                    err != null -> toastIfVisible("补发失败：$err（检查设备 ID）", Toast.LENGTH_LONG)
+                    else -> toastIfVisible("没有可补发的定位点")
+                }
             }
         }
         btnClear.setOnClickListener {
@@ -188,7 +192,7 @@ class LocationPlugin : Plugin {
 
     override fun onResume() {
         refreshStatus()
-        activity?.let { ctx -> LocationQueue.drain(ctx) { refreshStatus() } }
+        activity?.let { ctx -> LocationQueue.drain(ctx) { _, _ -> refreshStatus() } }
     }
 
     override fun onPermissionsResult(requestCode: Int, grantResults: IntArray) {

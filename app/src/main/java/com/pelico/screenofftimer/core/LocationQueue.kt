@@ -23,6 +23,10 @@ object LocationQueue {
     private const val MAX_BATCHES = 10
     private val lock = Any()
     private val draining = AtomicBoolean(false)
+    @Volatile
+    private var lastDrainError: String? = null
+
+    fun lastError(): String? = lastDrainError
 
     private fun file(ctx: Context) = File(ctx.filesDir, FILE_NAME)
 
@@ -50,19 +54,21 @@ object LocationQueue {
         }
     }
 
-    /** 异步补发（UI 线程用），完成后回调补发条数。 */
-    fun drain(ctx: Context, onDone: ((Int) -> Unit)? = null) {
+    /** 异步补发（UI 线程用），完成后回调补发条数与最近错误。 */
+    fun drain(ctx: Context, onDone: ((Int, String?) -> Unit)? = null) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         thread {
             val sent = drainBlocking(app)
-            if (onDone != null) main.post { onDone(sent) }
+            val err = lastDrainError
+            if (onDone != null) main.post { onDone(sent, err) }
         }
     }
 
     /** 阻塞补发，须在后台线程调用。 */
     fun drainBlocking(ctx: Context): Int {
         if (!draining.compareAndSet(false, true)) return 0
+        lastDrainError = null
         var sent = 0
         try {
             val server = Prefs.getLocServer(ctx)
@@ -101,7 +107,14 @@ object LocationQueue {
                     if (error == null) {
                         batchSent++
                         Prefs.recordLocSent(ctx)
+                    } else if (error == "HTTP 400") {
+                        // 400 是永久错误（如旧设备 ID 已不存在），丢弃该点，避免卡死整条队列
+                        batchSent++
+                        lastDrainError = error
+                        Prefs.recordLocFail(ctx, error)
+                        DebugLog.w("loc backlog dropped invalid point: $error")
                     } else {
+                        lastDrainError = error
                         DebugLog.w("loc backlog retry failed: $error")
                         Prefs.recordLocFail(ctx, error)
                         break // 失败即停，保持先来先发
