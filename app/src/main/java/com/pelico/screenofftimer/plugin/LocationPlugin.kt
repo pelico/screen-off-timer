@@ -440,8 +440,6 @@ class LocationPlugin : Plugin {
         val baseMin = Prefs.getLocIntervalSec(ctx) / 60
         val cadence = if (Prefs.getLocBackoffEnabled(ctx) && level > 0) {
             "当前周期：$intervalMin 分钟（静止退避中，移动后恢复 $baseMin 分钟）"
-        } else if (Prefs.getLocBackoffEnabled(ctx)) {
-            "当前周期：$intervalMin 分钟 · 静止 30 分钟降到 10 分钟、60 分钟降到 30 分钟 · 设备 ${Prefs.getLocDeviceId(ctx)}"
         } else {
             "当前周期：$intervalMin 分钟 · 设备 ${Prefs.getLocDeviceId(ctx)}"
         }
