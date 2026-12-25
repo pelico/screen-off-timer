@@ -76,7 +76,7 @@ object KeepAlive {
         if (com.pelico.screenofftimer.Prefs.getLocEnabled(context)) {
             val loc = com.pelico.screenofftimer.LocationService.hasLocationPermission(context) &&
                     com.pelico.screenofftimer.LocationService.hasBackgroundLocation(context)
-            items.add(Item("后台定位权限", "「防丢」页选「始终允许」，息屏后持续采集", loc, true, action = "后台定位权限"))
+            items.add(Item("后台位置权限", "「防丢」页选「始终允许」，息屏后持续同步", loc, true, action = "后台位置权限"))
         }
         return items
     }
@@ -142,7 +142,7 @@ object KeepAlive {
                 openAutoStart(context)
                 true
             }
-            "后台定位权限" -> {
+            "后台位置权限" -> {
                 val fine = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED ||
                         context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==

@@ -31,7 +31,7 @@ import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.Ui
 import kotlin.concurrent.thread
 
-/** 防丢插件：周期采集位置，经 Traccar OsmAnd HTTP 协议上报，断网落盘补发。 */
+/** 防丢插件：周期采集位置，经 Traccar OsmAnd HTTP 协议同步，断网落盘补发。 */
 class LocationPlugin : Plugin {
     override val id = "location"
     override val title = "防丢"
@@ -71,19 +71,19 @@ class LocationPlugin : Plugin {
             if (!suppressSwitch) onToggle(checked)
         }
 
-        // ── Traccar 通道 ──
+        // ── 同步通道 ──
         val card = Ui.card(context)
-        card.addView(Ui.section(context, "Traccar / OsmAnd 通道"))
+        card.addView(Ui.section(context, "同步通道"))
         etServer = Ui.field(context, "http://100.100.1.5:5055", 1)
         etServer.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         card.addView(etServer)
-        card.addView(Ui.hint(context, "填 Traccar 的 OsmAnd 协议地址与端口，通常 5055；WGS-84 坐标直传"))
+        card.addView(Ui.hint(context, "填同步服务地址与端口，通常 5055；坐标直传"))
 
         etDeviceId = Ui.field(context, "设备唯一 ID，如 demo-phone-001", 1)
         card.addView(etDeviceId)
-        card.addView(Ui.hint(context, "须与 Traccar 网页里「设备 → 唯一标识」一致"))
+        card.addView(Ui.hint(context, "须与同步服务里「设备 → 唯一标识」一致"))
 
-        etInterval = Ui.field(context, "上报周期（秒，最小 60）", 1)
+        etInterval = Ui.field(context, "同步间隔（秒，最小 60）", 1)
         etInterval.inputType = InputType.TYPE_CLASS_NUMBER
         card.addView(etInterval)
 
@@ -95,12 +95,12 @@ class LocationPlugin : Plugin {
         etMinMeters.inputType = InputType.TYPE_CLASS_NUMBER
         card.addView(etMinMeters)
 
-        swGps = Ui.toggleRow(context, card, "优先 GPS 定位", "更准但更耗电，关闭时优先网络定位",
+        swGps = Ui.toggleRow(context, card, "优先 GPS", "更准但更耗电，关闭时优先网络",
             checked = Prefs.getLocUseGps(context)) { on ->
             Prefs.setLocUseGps(context, on)
             DebugLog.i("loc use gps=$on")
         }
-        swBattery = Ui.toggleRow(context, card, "附带电量", "作为 batt 字段一起上报",
+        swBattery = Ui.toggleRow(context, card, "附带电量", "随位置一并同步",
             checked = Prefs.getLocSendBattery(context)) { on ->
             Prefs.setLocSendBattery(context, on)
             DebugLog.i("loc send battery=$on")
@@ -120,7 +120,7 @@ class LocationPlugin : Plugin {
         val btnSave = Ui.btn(context, "保存配置").apply {
             layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginEnd = Ui.dp(context, 5) }
         }
-        val btnTest = Ui.btn(context, "上报测试").apply {
+        val btnTest = Ui.btn(context, "立即同步").apply {
             layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginStart = Ui.dp(context, 5) }
         }
         btnSave.setOnClickListener { saveConfig() }
@@ -140,7 +140,7 @@ class LocationPlugin : Plugin {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = Ui.dp(context, 8) }
         }
-        val btnDrain = Ui.btn(context, "立即补发").apply {
+        val btnDrain = Ui.btn(context, "同步积压").apply {
             layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 38), 1f).apply { marginEnd = Ui.dp(context, 5) }
         }
         val btnClear = Ui.btn(context, "清空队列").apply {
@@ -151,9 +151,9 @@ class LocationPlugin : Plugin {
             LocationQueue.drain(ctx) { count, err ->
                 refreshStatus()
                 when {
-                    count > 0 -> toastIfVisible("已补发 $count 条")
-                    err != null -> toastIfVisible("补发失败：$err（检查设备 ID）", Toast.LENGTH_LONG)
-                    else -> toastIfVisible("没有可补发的定位点")
+                    count > 0 -> toastIfVisible("已同步 $count 条")
+                    err != null -> toastIfVisible("同步失败：$err（检查设备 ID）", Toast.LENGTH_LONG)
+                    else -> toastIfVisible("没有待同步的记录")
                 }
             }
         }
@@ -166,20 +166,20 @@ class LocationPlugin : Plugin {
         qRow.addView(btnDrain)
         qRow.addView(btnClear)
         cardQueue.addView(qRow)
-        cardQueue.addView(Ui.hint(context, "断网时落盘，联网后按先后顺序补发；最多 5000 条，超过 7 天自动丢弃"))
+        cardQueue.addView(Ui.hint(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
         box.addView(cardQueue)
 
-        Ui.collapsible(context, box, "Traccar 怎么配") { c ->
+        Ui.collapsible(context, box, "同步服务怎么配") { c ->
             c.addView(Ui.body(context,
-                "① 在 100.100.1.5:8082 打开 Traccar（admin@admin.com）。\n" +
+                "① 在 100.100.1.5:8082 打开同步服务（admin@admin.com）。\n" +
                         "② 左侧「设备」→ 添加，唯一标识填一个 ID（例如 demo-phone-001）。\n" +
                         "③ 把同一 ID 填到本页「设备唯一 ID」，服务器填 http://100.100.1.5:5055。\n" +
-                        "④ 打开开关，点「上报测试」，地图出现设备即可；几天后可到 Reports → Route / Trips 按日期看轨迹与活动范围。"))
+                        "④ 打开开关，点「立即同步」，地图出现设备即可；几天后可到 Reports → Route / Trips 按日期看轨迹与活动范围。"))
         }
-        Ui.collapsible(context, box, "轨迹断点怎么办") { c ->
+        Ui.collapsible(context, box, "轨迹有缺口怎么办") { c ->
             c.addView(Ui.body(context,
-                "① 到「设置 → 保活自检」把后台定位、忽略电池优化、自启动等项补齐，那里会实时显示各项状态。\n" +
-                        "② 长时间无网时定位点会先存本机，联网后自动补发，不要清空队列。\n" +
+                "① 到「设置 → 保活自检」把后台位置权限、忽略电池优化、自启动等项补齐，那里会实时显示各项状态。\n" +
+                        "② 长时间无网时位置会先存本机，联网后自动同步，不要清空队列。\n" +
                         "③ 精度差时勾上「优先 GPS」并把精度上限调小，静止心跳周期建议 5~10 分钟。\n" +
                         "⑤ 开启「静止省电退避」后，同一位置静止 30 分钟会自动降到 10 分钟、60 分钟降到 30 分钟；" +
                         "一旦移动超过阈值会立刻恢复基础周期，省电不影响移动轨迹。"))
@@ -244,7 +244,7 @@ class LocationPlugin : Plugin {
         if (!hasFine(ctx)) {
             revertSwitch()
             requestFine()
-            Toast.makeText(ctx, "需要定位权限才能上报位置", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "需要位置权限才能同步", Toast.LENGTH_SHORT).show()
             return
         }
         if (etServer.text.isBlank() || etDeviceId.text.isBlank()) {
@@ -257,7 +257,7 @@ class LocationPlugin : Plugin {
         LocationService.start(ctx)
         DebugLog.i("location reporting enabled")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !LocationService.hasBackgroundLocation(ctx)) {
-            Toast.makeText(ctx, "建议再点「始终允许定位」，保证息屏后持续采集", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "建议到「设置 → 保活自检」开启后台位置权限，息屏后持续同步", Toast.LENGTH_LONG).show()
         }
         if (!KeepAlive.isIgnoringBatteryOptimizations(ctx)) {
             Toast.makeText(ctx, "建议开启「电池白名单」，省电模式下更稳定", Toast.LENGTH_LONG).show()
@@ -319,7 +319,7 @@ class LocationPlugin : Plugin {
         }
         freshFix(ctx)?.let { doSendTest(ctx, server, deviceId, it); return }
 
-        // 没有新鲜定位时主动请求一次，不拿旧缓存挡路
+        // 没有新鲜位置时主动请求一次，不拿旧缓存挡路
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val providers = mutableListOf<String>()
         if (Prefs.getLocUseGps(ctx)) providers += LocationManager.GPS_PROVIDER
@@ -329,7 +329,7 @@ class LocationPlugin : Plugin {
             try { lm.isProviderEnabled(p) } catch (_: Exception) { false }
         }
         if (provider == null) {
-            Toast.makeText(ctx, "系统定位未开启，请打开定位开关后再试", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "系统位置服务未开启，请打开后再试", Toast.LENGTH_LONG).show()
             return
         }
         val handler = Handler(Looper.getMainLooper())
@@ -347,12 +347,12 @@ class LocationPlugin : Plugin {
         try {
             lm.requestSingleUpdate(provider, listener, handler.looper)
         } catch (e: SecurityException) {
-            Toast.makeText(ctx, "缺少定位权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "缺少位置权限", Toast.LENGTH_SHORT).show()
             return
         }
         handler.postDelayed({
             try { lm.removeUpdates(listener) } catch (_: Exception) {}
-            toastIfVisible("获取新定位超时，请到室外或打开系统定位后再试", Toast.LENGTH_LONG)
+            toastIfVisible("获取当前位置超时，请到室外或打开系统位置服务后再试", Toast.LENGTH_LONG)
         }, 20_000L)
     }
 
@@ -380,7 +380,7 @@ class LocationPlugin : Plugin {
                     DebugLog.i("loc test sent ok")
                 } else {
                     DebugLog.e("loc test failed: $error")
-                    toastIfVisible("失败：$error，已加入离线队列", Toast.LENGTH_LONG)
+                    toastIfVisible("同步失败：$error，已加入待同步队列", Toast.LENGTH_LONG)
                 }
                 refreshStatus()
             }
@@ -413,7 +413,7 @@ class LocationPlugin : Plugin {
 
         statusBox.removeAllViews()
         val (head, color) = when {
-            active -> "上报中" to Ui.OK
+            active -> "同步中" to Ui.OK
             enabled -> "未生效" to Ui.WARN
             else -> "已关闭" to Ui.OFF
         }
@@ -443,8 +443,8 @@ class LocationPlugin : Plugin {
         }
         statusBox.addView(Ui.statusLine(ctx, head, color, actionText, onClick = actionRun))
         statusBox.addView(Ui.hint(ctx, when {
-            !enabled -> "打开开关后按周期上报到 Traccar"
-            !perm -> "缺少定位权限"
+            !enabled -> "打开开关后按周期同步位置"
+            !perm -> "缺少位置权限"
             !okConfig -> "还没填服务器地址或设备 ID"
             else -> cadence
         }))
@@ -452,7 +452,7 @@ class LocationPlugin : Plugin {
         if (active) {
             val missing = mutableListOf<String>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                !LocationService.hasBackgroundLocation(ctx)) missing += "后台定位"
+                !LocationService.hasBackgroundLocation(ctx)) missing += "后台位置权限"
             if (!KeepAlive.isIgnoringBatteryOptimizations(ctx)) missing += "电池白名单"
             if (missing.isNotEmpty()) {
                 keepAliveHint(ctx, "保活待完善：${missing.joinToString("、")}（设置 → 保活自检）")
@@ -460,7 +460,7 @@ class LocationPlugin : Plugin {
         }
         if (last > 0L) {
             val ago = (System.currentTimeMillis() - last) / 1000L
-            statusBox.addView(Ui.hint(ctx, "上次定位：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
+            statusBox.addView(Ui.hint(ctx, "上次获取：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
                 setPadding(0, Ui.dp(ctx, 4), 0, 0)
             })
         }
@@ -469,7 +469,7 @@ class LocationPlugin : Plugin {
         val fail = Prefs.getLocFailCount(ctx)
         val lastSent = Prefs.getLocLastSentTime(ctx)
         val lastErr = Prefs.getLocLastError(ctx)
-        statusBox.addView(Ui.hint(ctx, "累计上报 $sent 次 · 今日 $today 次 · 失败 $fail 次").apply {
+        statusBox.addView(Ui.hint(ctx, "累计同步 $sent 次 · 今日 $today 次 · 失败 $fail 次").apply {
             setPadding(0, Ui.dp(ctx, 6), 0, 0)
         })
         if (lastSent > 0L) {
@@ -488,7 +488,7 @@ class LocationPlugin : Plugin {
         queueBox.removeAllViews()
         queueBox.addView(Ui.statusLine(
             ctx,
-            if (backlog == 0) "无积压" else "待补发 $backlog 条",
+            if (backlog == 0) "无待同步" else "待同步 $backlog 条",
             if (backlog == 0) Ui.OK else Ui.WARN
         ))
     }

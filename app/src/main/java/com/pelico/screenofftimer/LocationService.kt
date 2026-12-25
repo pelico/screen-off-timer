@@ -347,9 +347,9 @@ class LocationService : Service() {
         } else ""
         val desc = if (last > 0L) {
             val ago = (System.currentTimeMillis() - last) / 1000L
-            "设备 ${Prefs.getLocDeviceId(this)} · $backoffTag${if (ago < 60) "刚刚上报" else "$ago 秒前上报"}"
+            "设备 ${Prefs.getLocDeviceId(this)} · $backoffTag${if (ago < 60) "刚刚同步" else "$ago 秒前同步"}"
         } else {
-            "设备 ${Prefs.getLocDeviceId(this)} · 等待首次定位"
+            "设备 ${Prefs.getLocDeviceId(this)} · 等待首次位置"
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
