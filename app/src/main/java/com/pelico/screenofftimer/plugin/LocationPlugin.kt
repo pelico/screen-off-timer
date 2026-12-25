@@ -376,9 +376,11 @@ class LocationPlugin : Plugin {
                 LocationQueue.enqueue(ctx, System.currentTimeMillis() / 1000L, query)
             }
             act?.runOnUiThread {
-                if (error == null) {
-                    DebugLog.i("loc test sent ok")
-                } else {
+            if (error == null) {
+                Prefs.setLocLastFixTime(ctx, location.time)
+                Prefs.setLocLastPos(ctx, location.latitude.toFloat(), location.longitude.toFloat())
+                DebugLog.i("loc test sent ok")
+            } else {
                     DebugLog.e("loc test failed: $error")
                     toastIfVisible("同步失败：$error，已加入待同步队列", Toast.LENGTH_LONG)
                 }
@@ -437,9 +439,11 @@ class LocationPlugin : Plugin {
         val intervalMin = LocationService.effectiveIntervalSec(ctx) / 60
         val baseMin = Prefs.getLocIntervalSec(ctx) / 60
         val cadence = if (Prefs.getLocBackoffEnabled(ctx) && level > 0) {
-            "静止退避中：每 $intervalMin 分钟一次（移动后恢复 $baseMin 分钟）"
+            "当前周期：$intervalMin 分钟（静止退避中，移动后恢复 $baseMin 分钟）"
+        } else if (Prefs.getLocBackoffEnabled(ctx)) {
+            "当前周期：$intervalMin 分钟 · 静止 30 分钟降到 10 分钟、60 分钟降到 30 分钟 · 设备 ${Prefs.getLocDeviceId(ctx)}"
         } else {
-            "每 $intervalMin 分钟一次 · 设备 ${Prefs.getLocDeviceId(ctx)}"
+            "当前周期：$intervalMin 分钟 · 设备 ${Prefs.getLocDeviceId(ctx)}"
         }
         statusBox.addView(Ui.statusLine(ctx, head, color, actionText, onClick = actionRun))
         statusBox.addView(Ui.hint(ctx, when {
@@ -460,7 +464,7 @@ class LocationPlugin : Plugin {
         }
         if (last > 0L) {
             val ago = (System.currentTimeMillis() - last) / 1000L
-            statusBox.addView(Ui.hint(ctx, "上次获取：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
+            statusBox.addView(Ui.hint(ctx, "上次采集位置：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
                 setPadding(0, Ui.dp(ctx, 4), 0, 0)
             })
         }
@@ -469,12 +473,12 @@ class LocationPlugin : Plugin {
         val fail = Prefs.getLocFailCount(ctx)
         val lastSent = Prefs.getLocLastSentTime(ctx)
         val lastErr = Prefs.getLocLastError(ctx)
-        statusBox.addView(Ui.hint(ctx, "累计同步 $sent 次 · 今日 $today 次 · 失败 $fail 次").apply {
+        statusBox.addView(Ui.hint(ctx, "累计同步成功 $sent 次 · 今日 $today 次 · 失败 $fail 次").apply {
             setPadding(0, Ui.dp(ctx, 6), 0, 0)
         })
         if (lastSent > 0L) {
             val ago = (System.currentTimeMillis() - lastSent) / 1000L
-            statusBox.addView(Ui.hint(ctx, "上次成功：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
+            statusBox.addView(Ui.hint(ctx, "上次同步成功：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
                 setPadding(0, Ui.dp(ctx, 4), 0, 0)
             })
         }

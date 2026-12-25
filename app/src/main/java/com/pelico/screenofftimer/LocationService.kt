@@ -162,7 +162,7 @@ class LocationService : Service() {
             val query = OsmAndSender.buildQuery(Prefs.getLocDeviceId(context), location, battery)
             lastFixLocation = location
             LocationQueue.enqueue(context, now / 1000L, query)
-            Prefs.setLocLastFixTime(context, now)
+            Prefs.setLocLastFixTime(context, location.time)
             Prefs.setLocLastPos(context, location.latitude.toFloat(), location.longitude.toFloat())
             if (moved || anchor.third == 0L) {
                 Prefs.setLocAnchor(context, location.latitude.toFloat(), location.longitude.toFloat(), now)
