@@ -340,16 +340,20 @@ class LocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
-        val last = Prefs.getLocLastFixTime(this)
+        val lastSent = Prefs.getLocLastSentTime(this)
         val level = Prefs.getLocBackoffLevel(this)
-        val backoffTag = if (level > 0 && Prefs.getLocBackoffEnabled(this)) {
-            "静止退避 ${effectiveIntervalSec(this) / 60} 分钟 · "
-        } else ""
-        val desc = if (last > 0L) {
-            val ago = (System.currentTimeMillis() - last) / 1000L
-            "设备 ${Prefs.getLocDeviceId(this)} · $backoffTag${if (ago < 60) "刚刚同步" else "$ago 秒前同步"}"
-        } else {
-            "设备 ${Prefs.getLocDeviceId(this)} · 等待首次位置"
+        val desc = when {
+            level > 0 && Prefs.getLocBackoffEnabled(this) -> "静止退避中 · 每 ${effectiveIntervalSec(this) / 60} 分钟同步一次"
+            lastSent > 0L -> {
+                val ago = (System.currentTimeMillis() - lastSent) / 1000L
+                when {
+                    ago < 60 -> "刚刚同步成功"
+                    ago < 3600 -> "${ago / 60} 分钟前同步成功"
+                    ago < 86400 -> "${ago / 3600} 小时前同步成功"
+                    else -> "${ago / 86400} 天前同步成功"
+                }
+            }
+            else -> "等待首次同步"
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
