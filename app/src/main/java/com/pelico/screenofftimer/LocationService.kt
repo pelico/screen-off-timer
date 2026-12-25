@@ -341,19 +341,16 @@ class LocationService : Service() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         )
         val lastSent = Prefs.getLocLastSentTime(this)
-        val level = Prefs.getLocBackoffLevel(this)
-        val desc = when {
-            level > 0 && Prefs.getLocBackoffEnabled(this) -> "静止退避中 · 每 ${effectiveIntervalSec(this) / 60} 分钟同步一次"
-            lastSent > 0L -> {
-                val ago = (System.currentTimeMillis() - lastSent) / 1000L
-                when {
-                    ago < 60 -> "刚刚同步成功"
-                    ago < 3600 -> "${ago / 60} 分钟前同步成功"
-                    ago < 86400 -> "${ago / 3600} 小时前同步成功"
-                    else -> "${ago / 86400} 天前同步成功"
-                }
+        val title = if (lastSent > 0L) {
+            val ago = (System.currentTimeMillis() - lastSent) / 1000L
+            when {
+                ago < 60 -> "最近同步：刚刚"
+                ago < 3600 -> "最近同步：${ago / 60} 分钟前"
+                ago < 86400 -> "最近同步：${ago / 3600} 小时前"
+                else -> "最近同步：${ago / 86400} 天前"
             }
-            else -> "等待首次同步"
+        } else {
+            "最近同步：等待首次同步"
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
@@ -363,8 +360,7 @@ class LocationService : Service() {
         }
         return builder
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("防丢运行中")
-            .setContentText(desc)
+            .setContentTitle(title)
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
