@@ -148,8 +148,10 @@ class LocationPlugin : Plugin {
         }
         btnDrain.setOnClickListener {
             val ctx = activity ?: return@setOnClickListener
-            LocationQueue.drain(ctx)
-            Toast.makeText(ctx, "开始补发", Toast.LENGTH_SHORT).show()
+            LocationQueue.drain(ctx) { count ->
+                refreshStatus()
+                toastIfVisible(if (count > 0) "已补发 $count 条" else "没有可补发的定位点")
+            }
         }
         btnClear.setOnClickListener {
             val ctx = activity ?: return@setOnClickListener
@@ -186,7 +188,7 @@ class LocationPlugin : Plugin {
 
     override fun onResume() {
         refreshStatus()
-        activity?.let { LocationQueue.drain(it) }
+        activity?.let { ctx -> LocationQueue.drain(ctx) { refreshStatus() } }
     }
 
     override fun onPermissionsResult(requestCode: Int, grantResults: IntArray) {

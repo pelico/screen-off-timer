@@ -1,6 +1,8 @@
 package com.pelico.screenofftimer.core
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.pelico.screenofftimer.Prefs
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -18,6 +20,7 @@ object LocationQueue {
     private const val MAX = 5_000
     private const val MAX_AGE_SEC = 7L * 24 * 3600
     private const val DRAIN_BATCH = 30
+    private const val MAX_BATCHES = 10
     private val lock = Any()
     private val draining = AtomicBoolean(false)
 
@@ -47,10 +50,14 @@ object LocationQueue {
         }
     }
 
-    /** 异步补发（UI 线程用）。 */
-    fun drain(ctx: Context) {
+    /** 异步补发（UI 线程用），完成后回调补发条数。 */
+    fun drain(ctx: Context, onDone: ((Int) -> Unit)? = null) {
         val app = ctx.applicationContext
-        thread { drainBlocking(app) }
+        val main = Handler(Looper.getMainLooper())
+        thread {
+            val sent = drainBlocking(app)
+            if (onDone != null) main.post { onDone(sent) }
+        }
     }
 
     /** 阻塞补发，须在后台线程调用。 */
@@ -59,55 +66,60 @@ object LocationQueue {
         var sent = 0
         try {
             val server = Prefs.getLocServer(ctx)
-            if (server.isBlank() || !Prefs.getLocEnabled(ctx)) return 0
-            val nowSec = System.currentTimeMillis() / 1000L
+            if (server.isBlank()) return 0
+            repeat(MAX_BATCHES) {
+                val nowSec = System.currentTimeMillis() / 1000L
 
-            // 锁内只取快照 + 清掉过期点，锁外做网络请求
-            val batch = synchronized(lock) {
-                val f = file(ctx)
-                if (!f.exists()) return@synchronized emptyList<String>()
-                val lines = try { f.readLines() } catch (_: Exception) { return@synchronized emptyList() }
-                val keep = mutableListOf<String>()
-                val due = mutableListOf<String>()
-                for (line in lines) {
-                    val ts = line.substringBefore('|').toLongOrNull() ?: 0L
-                    if (nowSec - ts > MAX_AGE_SEC) continue // 过期点丢弃，不补发
-                    keep += line
-                    if (due.size < DRAIN_BATCH) due += line
-                }
-                if (keep.size != lines.size) {
-                    try { f.writeText(keep.joinToString("\n", postfix = "\n")) } catch (_: Exception) {}
-                }
-                due
-            }
-            if (batch.isEmpty()) return 0
-
-            for (line in batch) {
-                val query = line.substringAfter('|')
-                if (query.isBlank()) {
-                    sent++
-                    continue
-                }
-                val error = OsmAndSender.send(server, query)
-                if (error == null) {
-                    sent++
-                    Prefs.recordLocSent(ctx)
-                } else {
-                    DebugLog.w("loc backlog retry failed: $error")
-                    Prefs.recordLocFail(ctx, error)
-                    break // 失败即停，保持先来先发
-                }
-            }
-
-            if (sent > 0) synchronized(lock) {
-                try {
+                // 锁内只取快照 + 清掉过期点，锁外做网络请求
+                val batch = synchronized(lock) {
                     val f = file(ctx)
-                    val rest = f.readLines().drop(sent)
-                    if (rest.isEmpty()) f.delete()
-                    else f.writeText(rest.joinToString("\n", postfix = "\n"))
-                } catch (e: Exception) {
-                    DebugLog.e("loc queue trim failed", e)
+                    if (!f.exists()) return@synchronized emptyList<String>()
+                    val lines = try { f.readLines() } catch (_: Exception) { return@synchronized emptyList() }
+                    val keep = mutableListOf<String>()
+                    val due = mutableListOf<String>()
+                    for (line in lines) {
+                        val ts = line.substringBefore('|').toLongOrNull() ?: 0L
+                        if (nowSec - ts > MAX_AGE_SEC) continue // 过期点丢弃，不补发
+                        keep += line
+                        if (due.size < DRAIN_BATCH) due += line
+                    }
+                    if (keep.size != lines.size) {
+                        try { f.writeText(keep.joinToString("\n", postfix = "\n")) } catch (_: Exception) {}
+                    }
+                    due
                 }
+                if (batch.isEmpty()) return@repeat
+
+                var batchSent = 0
+                for (line in batch) {
+                    val query = line.substringAfter('|')
+                    if (query.isBlank()) {
+                        batchSent++
+                        continue
+                    }
+                    val error = OsmAndSender.send(server, query)
+                    if (error == null) {
+                        batchSent++
+                        Prefs.recordLocSent(ctx)
+                    } else {
+                        DebugLog.w("loc backlog retry failed: $error")
+                        Prefs.recordLocFail(ctx, error)
+                        break // 失败即停，保持先来先发
+                    }
+                }
+
+                if (batchSent > 0) synchronized(lock) {
+                    try {
+                        val f = file(ctx)
+                        val rest = f.readLines().drop(batchSent)
+                        if (rest.isEmpty()) f.delete()
+                        else f.writeText(rest.joinToString("\n", postfix = "\n"))
+                    } catch (e: Exception) {
+                        DebugLog.e("loc queue trim failed", e)
+                    }
+                }
+                sent += batchSent
+                if (batchSent < batch.size) return@repeat // 本批失败，停止后续批次
             }
             if (sent > 0) DebugLog.i("loc backlog resent $sent")
             return sent
