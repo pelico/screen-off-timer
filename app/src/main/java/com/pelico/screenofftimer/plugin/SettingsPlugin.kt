@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
