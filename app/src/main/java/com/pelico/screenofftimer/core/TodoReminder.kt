@@ -19,23 +19,28 @@ object TodoReminder {
         }
         return PendingIntent.getBroadcast(
             context, id.toInt(), intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or Compat.immutableFlag()
         )
     }
 
     fun schedule(context: Context, item: TodoStore.Item) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val am = Compat.alarmManager(context) ?: return
         val pi = pending(context, item.id)
         if (item.done || item.notified || item.remindAt <= System.currentTimeMillis()) {
             am.cancel(pi)
             return
         }
-        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.remindAt, pi)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.remindAt, pi)
+        } else {
+            // 4.4 没有 Doze / setExactAndAllowWhileIdle（API 23+），退回普通精确闹钟
+            am.setExact(AlarmManager.RTC_WAKEUP, item.remindAt, pi)
+        }
         DebugLog.i("todo remind scheduled: id=${item.id}, at=${item.remindAt}")
     }
 
     fun cancel(context: Context, id: Long) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val am = Compat.alarmManager(context) ?: return
         am.cancel(pending(context, id))
     }
 

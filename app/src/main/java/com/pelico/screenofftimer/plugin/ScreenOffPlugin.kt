@@ -21,6 +21,7 @@ import com.pelico.screenofftimer.Prefs
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.ScreenOffAdmin
 import com.pelico.screenofftimer.TimerService
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.Ui
@@ -129,7 +130,7 @@ class ScreenOffPlugin : Plugin {
         refreshLabels()
     }
 
-    private fun hasOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+    private fun hasOverlay(ctx: Context): Boolean = Compat.canDrawOverlays(ctx)
 
     private fun isAdminActive(ctx: Context): Boolean {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
@@ -138,8 +139,7 @@ class ScreenOffPlugin : Plugin {
 
     private fun hasNotification(ctx: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
+            Compat.hasPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS)
         } else true
 
     private fun requestNextPermission() {
@@ -158,9 +158,16 @@ class ScreenOffPlugin : Plugin {
                 }
                 ctx.startActivity(intent)
             }
-            !hasOverlay(ctx) -> ctx.startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
-            )
+            !hasOverlay(ctx) -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                    )
+                } else {
+                    // 4.4 没有悬浮窗授权页，引导到应用详情让用户手动开
+                    Toast.makeText(ctx, "请在 系统设置 → 应用 → 显示悬浮窗 中允许", Toast.LENGTH_LONG).show()
+                }
+            }
             !hasNotification(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
                 ctx.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
             }
@@ -187,7 +194,7 @@ class ScreenOffPlugin : Plugin {
         Prefs.setEndTime(ctx, endTime)
         TimerService.start(ctx, endTime)
         DebugLog.i("timer started: $minutes min, end=$endTime")
-        if (!Settings.canDrawOverlays(ctx)) {
+        if (!Compat.canDrawOverlays(ctx)) {
             Toast.makeText(ctx, "悬浮窗权限未开，倒计时只在通知栏显示", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(ctx, "已启动，${minutes} 分钟后熄屏", Toast.LENGTH_SHORT).show()

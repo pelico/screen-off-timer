@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import kotlin.math.abs
 
@@ -109,7 +110,7 @@ class TimerService : Service() {
     override fun onCreate() {
         super.onCreate()
         DebugLog.init(applicationContext)
-        DebugLog.i("TimerService onCreate, overlay=${Settings.canDrawOverlays(this)}")
+        DebugLog.i("TimerService onCreate, overlay=${Compat.canDrawOverlays(this)}")
         installCrashLogger()
         instance = this
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -226,7 +227,7 @@ class TimerService : Service() {
      */
     private fun nextRefreshDelay(): Long {
         val timeout = screenOffTimeoutMs()
-        return if (powerManager.isInteractive) {
+        return if (Compat.isScreenOn(this)) {
             minOf(ACTIVE_REFRESH_MAX, maxOf(5_000L, timeout / 2))
         } else {
             maxOf(IDLE_REFRESH_MIN, timeout)
@@ -283,7 +284,7 @@ class TimerService : Service() {
     // ---------- 悬浮窗 ----------
     private fun refreshFloatingWindow() {
         removeFloatingWindow()
-        if (!Settings.canDrawOverlays(this)) {
+        if (!Compat.canDrawOverlays(this)) {
             DebugLog.w("overlay permission missing, floating window skipped (notify bar only)")
             return
         }

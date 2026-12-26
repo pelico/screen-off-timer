@@ -23,6 +23,7 @@ import android.widget.Toast
 import com.pelico.screenofftimer.LocationService
 import com.pelico.screenofftimer.MainActivity
 import com.pelico.screenofftimer.Prefs
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.LocationQueue
@@ -203,11 +204,13 @@ class LocationPlugin : Plugin {
     }
 
     private fun hasFine(ctx: Context): Boolean =
-        ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        Compat.hasPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                Compat.hasPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun requestFine() {
         val ctx = activity ?: return
+        // 4.4 安装即授予清单里的权限，不需要运行时请求
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms += Manifest.permission.POST_NOTIFICATIONS
@@ -427,7 +430,7 @@ class LocationPlugin : Plugin {
             actionText = "去填写"
             actionRun = {
                 etServer.requestFocus()
-                activity?.getSystemService(InputMethodManager::class.java)
+                activity?.let { Compat.inputMethodManager(it) }
                     ?.showSoftInput(etServer, InputMethodManager.SHOW_IMPLICIT)
             }
         } else {

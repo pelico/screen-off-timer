@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.TodoStore
@@ -31,7 +32,7 @@ class TodoReminderReceiver : BroadcastReceiver() {
     }
 
     private fun notify(context: Context, item: TodoStore.Item) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val nm = Compat.notificationManager(context) ?: return
         val channelId = "todo_remind"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -44,7 +45,7 @@ class TodoReminderReceiver : BroadcastReceiver() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
             context, item.id.toInt(), open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or Compat.immutableFlag()
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, channelId)

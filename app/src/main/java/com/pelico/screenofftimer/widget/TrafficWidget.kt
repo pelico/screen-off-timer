@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.pelico.screenofftimer.MainActivity
 import com.pelico.screenofftimer.R
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DeviceStatus
 import com.pelico.screenofftimer.core.TrafficMeter
@@ -165,10 +166,10 @@ object TrafficWidget {
         if (granted) {
             // 方形空间窄，右上角只留时间；横条才带「更新」二字
             views.setTextViewText(R.id.tvUpdated, if (square) time else "$time 更新")
-            views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_sub))
+            views.setTextColor(R.id.tvUpdated, Compat.color(context, R.color.widget_sub))
         } else {
             views.setTextViewText(R.id.tvUpdated, if (square) "去授权" else "去授权 ›")
-            views.setTextColor(R.id.tvUpdated, context.getColor(R.color.widget_accent))
+            views.setTextColor(R.id.tvUpdated, Compat.color(context, R.color.widget_accent))
         }
         return views
     }
@@ -177,7 +178,7 @@ object TrafficWidget {
         val intent = Intent(context, TrafficWidgetProvider::class.java).setAction(ACTION_REFRESH)
         return PendingIntent.getBroadcast(
             context, RC_ROOT, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or Compat.immutableFlag()
         )
     }
 
@@ -187,7 +188,7 @@ object TrafficWidget {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
             context, RC_TODO, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or Compat.immutableFlag()
         )
     }
 
@@ -196,7 +197,7 @@ object TrafficWidget {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(
             context, RC_AUTHORIZE, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or Compat.immutableFlag()
         )
     }
 }

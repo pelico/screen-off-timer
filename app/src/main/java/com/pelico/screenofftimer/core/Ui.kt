@@ -97,7 +97,7 @@ object Ui {
 
     fun card(context: Context): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = context.getDrawable(R.drawable.bg_card)
+        background = Compat.drawable(context, R.drawable.bg_card)
         setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -167,7 +167,7 @@ object Ui {
         setHintTextColor(INK3)
         setSingleLine(lines <= 1)
         minLines = lines
-        background = context.getDrawable(R.drawable.bg_input)
+        background = Compat.drawable(context, R.drawable.bg_input)
         setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -190,7 +190,7 @@ object Ui {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(0xFF455A64.toInt())
         stateListAnimator = null
-        background = context.getDrawable(R.drawable.bg_btn_secondary)
+        background = Compat.drawable(context, R.drawable.bg_btn_secondary)
         minHeight = 0
         minWidth = 0
         layoutParams = LinearLayout.LayoutParams(
@@ -237,13 +237,15 @@ object Ui {
         container.addView(texts)
         val sw = android.widget.Switch(context).apply {
             isChecked = checked
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = android.content.res.ColorStateList(
-                states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
-            )
-            trackTintList = android.content.res.ColorStateList(
-                states, intArrayOf(ACCENT, 0xFFDCE3EA.toInt())
-            )
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                thumbTintList = android.content.res.ColorStateList(
+                    states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
+                )
+                trackTintList = android.content.res.ColorStateList(
+                    states, intArrayOf(ACCENT, 0xFFDCE3EA.toInt())
+                )
+            }
             setOnCheckedChangeListener { _, on -> onChange(on) }
         }
         container.addView(sw)

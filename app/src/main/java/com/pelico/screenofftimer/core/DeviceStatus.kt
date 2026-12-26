@@ -2,7 +2,6 @@ package com.pelico.screenofftimer.core
 
 import android.app.ActivityManager
 import android.content.Context
-import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
 import com.pelico.screenofftimer.Prefs
@@ -16,11 +15,10 @@ import java.util.Locale
 object DeviceStatus {
 
     fun battery(context: Context): String = try {
-        val bm = context.getSystemService(BatteryManager::class.java)
-        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        val pct = Compat.batteryPct(context) ?: -1
         when {
             pct !in 0..100 -> "--"
-            bm?.isCharging == true -> "电量 $pct% 充电中"
+            Compat.isCharging(context) -> "电量 $pct% 充电中"
             else -> "电量 $pct%"
         }
     } catch (_: Exception) {
@@ -36,7 +34,7 @@ object DeviceStatus {
 
     fun memory(context: Context): String = try {
         val info = ActivityManager.MemoryInfo()
-        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+        Compat.activityManager(context)?.getMemoryInfo(info)
         "内存 ${TrafficMeter.formatBytes(info.availMem)}"
     } catch (_: Exception) {
         "--"

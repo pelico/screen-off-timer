@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.pelico.screenofftimer.Prefs
 import com.pelico.screenofftimer.R
+import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DeviceMeta
 import com.pelico.screenofftimer.core.DingTalk
@@ -106,8 +107,12 @@ class SmsPlugin : Plugin {
 
         tvReveal.setOnClickListener {
             showPlain = !showPlain
-            val tm = if (showPlain) HideReturnsTransformationMethod.getInstance()
-            else PasswordTransformationMethod.getInstance()
+            // 4.4 没有 HideReturnsTransformationMethod（API 21+），用 null 表示明文显示
+            val tm = if (showPlain) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    HideReturnsTransformationMethod.getInstance()
+                } else null
+            } else PasswordTransformationMethod.getInstance()
             etWebhook.transformationMethod = tm
             etSecret.transformationMethod = tm
             tvReveal.text = if (showPlain) "隐藏密钥" else "显示明文"
@@ -219,8 +224,7 @@ class SmsPlugin : Plugin {
     }
 
     private fun hasSmsPermission(ctx: Context): Boolean =
-        ctx.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) ==
-                PackageManager.PERMISSION_GRANTED
+        Compat.hasPermission(ctx, android.Manifest.permission.RECEIVE_SMS)
 
     private fun requestSmsPermission() {
         val ctx = activity ?: return
@@ -347,7 +351,7 @@ class SmsPlugin : Plugin {
             actionText = "去填写"
             actionRun = {
                 etWebhook.requestFocus()
-                activity?.getSystemService(InputMethodManager::class.java)
+                activity?.let { Compat.inputMethodManager(it) }
                     ?.showSoftInput(etWebhook, InputMethodManager.SHOW_IMPLICIT)
             }
         } else {
