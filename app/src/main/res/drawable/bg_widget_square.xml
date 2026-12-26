@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 方形小部件底板：用 shape 圆角矩形代替矢量图，兼容 API 19（矢量在 21 以下需光栅化）。
-     颜色随系统深浅色/主题色变化，与 bg_widget 保持一致的圆角与描边。 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/widget_bg" />
-    <corners android:radius="22dp" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/widget_stroke" />
-</shape>
+<!-- 方形小部件底板：固定 1:1 比例的矢量图，配合 ImageView.adjustViewBounds
+     让卡片宽度铺满格子、高度自动等于宽度（真正的自适应正方形），颜色随系统深浅色/主题色变化。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="@color/widget_bg"
+        android:pathData="M14.83,0.35 L85.17,0.35 Q99.65,0.35 99.65,14.83 L99.65,85.17 Q99.65,99.65 85.17,99.65 L14.83,99.65 Q0.35,99.65 0.35,85.17 L0.35,14.83 Q0.35,0.35 14.83,0.35 Z"
+        android:strokeColor="@color/widget_stroke"
+        android:strokeWidth="0.7" />
+</vector>

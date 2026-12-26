@@ -19,7 +19,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.LocationQueue
 import com.pelico.screenofftimer.core.OsmAndSender
@@ -50,14 +49,16 @@ class LocationService : Service() {
         fun isRunning(): Boolean = instance != null
 
         fun hasLocationPermission(context: Context): Boolean {
-            val fine = Compat.hasPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-            val coarse = Compat.hasPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
-            return fine || coarse
+            val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+            val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+            return fine == PackageManager.PERMISSION_GRANTED ||
+                    coarse == PackageManager.PERMISSION_GRANTED
         }
 
         fun hasBackgroundLocation(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                    Compat.hasPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
 
         fun configured(context: Context): Boolean =
             Prefs.getLocServer(context).isNotBlank() && Prefs.getLocDeviceId(context).isNotBlank()

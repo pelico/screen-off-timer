@@ -1,7 +1,10 @@
 package com.pelico.screenofftimer.core
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.location.Location
+import android.os.BatteryManager
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -37,7 +40,15 @@ object OsmAndSender {
     }
 
     fun batteryPct(context: Context): Int? = try {
-        Compat.batteryPct(context)
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val prop = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        prop ?: run {
+            // 部分国产 ROM 上 BATTERY_PROPERTY_CAPACITY 返回 -1，改用粘性电量广播
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null
+        }
     } catch (_: Exception) {
         null
     }

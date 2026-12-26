@@ -18,7 +18,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import com.pelico.screenofftimer.core.Compat
 import com.pelico.screenofftimer.core.Plugin
 import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.TodoStore
@@ -228,7 +227,7 @@ class TodoPlugin : Plugin {
 
     private fun ensureNotifyPermission(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !Compat.hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             (context as? Activity)?.requestPermissions(
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001

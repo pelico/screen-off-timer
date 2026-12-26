@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.pelico.screenofftimer"
-        minSdk = 19
+        minSdk = 24
         targetSdk = 34
         versionCode = ciVersionCode
         versionName = "1.$ciVersionCode"

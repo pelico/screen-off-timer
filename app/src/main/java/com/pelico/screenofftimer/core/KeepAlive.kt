@@ -28,8 +28,6 @@ object KeepAlive {
     )
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        // 4.4 没有 Doze / 电池优化白名单（API 23+ 才有），直接视为已忽略，避免把整项判为缺失
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
@@ -59,13 +57,14 @@ object KeepAlive {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         val admin = dpm.isAdminActive(ComponentName(context, ScreenOffAdmin::class.java))
-        val overlay = Compat.canDrawOverlays(context)
+        val overlay = Settings.canDrawOverlays(context)
         val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Compat.hasPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
         } else {
             true
         }
-        val ignoreBattery = isIgnoringBatteryOptimizations(context)
+        val ignoreBattery = pm.isIgnoringBatteryOptimizations(context.packageName)
         val items = mutableListOf(
             Item("设备管理器", "到点自动熄屏所必需", admin, true),
             Item("悬浮窗权限", "显示倒计时悬浮窗", overlay, true),
@@ -101,17 +100,12 @@ object KeepAlive {
                 true
             }
             "悬浮窗权限" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
                     )
-                } else {
-                    // 4.4 没有悬浮窗授权页，回退到应用详情
-                    openAppDetails(context)
-                }
+                )
                 true
             }
             "通知权限" -> {
@@ -125,11 +119,6 @@ object KeepAlive {
                 true
             }
             "忽略电池优化" -> {
-                // 4.4 没有 Doze / 电池优化白名单（API 23+），该引导项直接不可用，回退到应用详情
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                    openAppDetails(context)
-                    return true
-                }
                 // 直接弹系统白名单对话框；需要 Manifest 声明
                 // REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 权限，否则静默失败
                 try {
@@ -154,10 +143,13 @@ object KeepAlive {
                 true
             }
             "后台位置权限" -> {
-                val fine = Compat.hasPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ||
-                        Compat.hasPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                val fine = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
                 val bg = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                        Compat.hasPermission(context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && fine && !bg && context is Activity) {
                     context.requestPermissions(
                         arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 202

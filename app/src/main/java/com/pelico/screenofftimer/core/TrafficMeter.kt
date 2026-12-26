@@ -5,7 +5,6 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.TrafficStats
-import android.os.Build
 import android.os.Process
 import java.util.Calendar
 import java.util.Locale
@@ -25,17 +24,13 @@ object TrafficMeter {
         val capturedAt: Long
     )
 
-    fun hasUsageAccess(context: Context): Boolean {
-        // AppOpsManager / OPSTR_GET_USAGE_STATS 是 API 23+；4.4 上直接判定无授权，降级到 TrafficStats
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
-        return try {
-            val ops = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
-            ops != null && ops.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
-            ) == AppOpsManager.MODE_ALLOWED
-        } catch (_: Exception) {
-            false
-        }
+    fun hasUsageAccess(context: Context): Boolean = try {
+        val ops = context.getSystemService(AppOpsManager::class.java)
+        ops != null && ops.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+        ) == AppOpsManager.MODE_ALLOWED
+    } catch (_: Exception) {
+        false
     }
 
     fun snapshot(context: Context, now: Long = System.currentTimeMillis()): Snapshot {
@@ -45,9 +40,7 @@ object TrafficMeter {
     /** 当天 00:00（本地时区）到 now 的移动 + WiFi 流量；查询异常返回 null 触发降级。 */
     private fun today(context: Context, now: Long): Snapshot? {
         return try {
-            // NetworkStatsManager 是 API 23+，4.4 上直接降级
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
-            val nsm = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager ?: return null
+            val nsm = context.getSystemService(NetworkStatsManager::class.java) ?: return null
             val start = Calendar.getInstance().apply {
                 timeInMillis = now
                 set(Calendar.HOUR_OF_DAY, 0)
