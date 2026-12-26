@@ -557,8 +557,11 @@ class KtvPlayer(private val ctx: Context, private val api: KtvApi) {
         gravity = Gravity.CENTER
         background = round(0x0FFFFFFF, 10, LINE, 1)
         isFocusable = true
-        onFocusChangeListener = { _: View, has: Boolean ->
-            background = round(if (has) 0x3336D9F7 else 0x0FFFFFFF, 10, if (has) CYAN else LINE, 1)
+        onFocusChangeListener = object : android.view.View.OnFocusChangeListener {
+            override fun onFocusChange(v: View?, hasFocus: Boolean) {
+                val has = hasFocus
+                background = round(if (has) 0x3336D9F7 else 0x0FFFFFFF, 10, if (has) CYAN else LINE, 1)
+            }
         }
         setOnClickListener { onClick() }
     }
@@ -643,8 +646,11 @@ class KtvPlayer(private val ctx: Context, private val api: KtvApi) {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { marginEnd = dp(8) }
         background = round(color, 12)
         isFocusable = true
-        onFocusChangeListener = { _: View, has: Boolean ->
-            background = round(color, 12, if (has) 0xD9FFFFFF.toInt() else 0, if (has) 2 else 0)
+        onFocusChangeListener = object : android.view.View.OnFocusChangeListener {
+            override fun onFocusChange(v: View?, hasFocus: Boolean) {
+                val has = hasFocus
+                background = round(color, 12, if (has) 0xD9FFFFFF.toInt() else 0, if (has) 2 else 0)
+            }
         }
         setOnClickListener { onTab(tabKey) }
     }
@@ -656,9 +662,12 @@ class KtvPlayer(private val ctx: Context, private val api: KtvApi) {
         background = if (primary) round(CYAN, 8, 0x40FFFFFF, 1) else round(0x00000000, 8)
         isFocusable = true
         val base = if (primary) CYAN else 0x00000000
-        onFocusChangeListener = { _: View, has: Boolean ->
-            background = if (primary) round(CYAN, 8, if (has) CYAN else 0x40FFFFFF, 1)
-            else round(if (has) 0x8036D9F7.toInt() else 0x00000000, 8, if (has) CYAN else 0, if (has) 2 else 0)
+        onFocusChangeListener = object : android.view.View.OnFocusChangeListener {
+            override fun onFocusChange(v: View?, hasFocus: Boolean) {
+                val has = hasFocus
+                background = if (primary) round(CYAN, 8, if (has) CYAN else 0x40FFFFFF, 1)
+                else round(if (has) 0x8036D9F7.toInt() else 0x00000000, 8, if (has) CYAN else 0, if (has) 2 else 0)
+            }
         }
         setOnClickListener { onClick() }
     }
@@ -734,7 +743,11 @@ class KtvPlayer(private val ctx: Context, private val api: KtvApi) {
             if (group != null) {
                 val idx = if (voice == "original") 0 else 1
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                    .setOverrideForType(com.google.android.exoplayer2.trackselection.TrackSelectionOverride(0, idx))
+                    .setOverrideForType(
+                        com.google.android.exoplayer2.trackselection.TrackSelectionOverride(
+                            group.mediaTrackGroup, idx
+                        )
+                    )
                     .build()
                 return
             }
@@ -964,9 +977,12 @@ class KtvPlayer(private val ctx: Context, private val api: KtvApi) {
             background = round(0xAA1A1D33.toInt(), 12, LINE, 1)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             isFocusable = true
-            onFocusChangeListener = { _: View, has: Boolean ->
+            onFocusChangeListener = object : android.view.View.OnFocusChangeListener {
+            override fun onFocusChange(v: View?, hasFocus: Boolean) {
+                val has = hasFocus
                 background = round(if (has) 0x3336D9F7 else 0xAA1A1D33.toInt(), 12, if (has) 0x8C36D9F7.toInt() else LINE, 1)
             }
+        }
         }
         // 封面
         row.addView(tv(s.title.take(1), 18f, 0x99FFFFFF.toInt(), true).apply {
