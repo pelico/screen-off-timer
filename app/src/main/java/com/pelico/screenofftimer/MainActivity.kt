@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.KeyEvent
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -17,6 +18,7 @@ import com.pelico.screenofftimer.core.PluginRegistry
 import com.pelico.screenofftimer.core.SwipePager
 import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.Ui
+import com.pelico.screenofftimer.plugin.KtvPlayer
 import com.pelico.screenofftimer.plugin.KtvPlugin
 import com.pelico.screenofftimer.plugin.LocationPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
@@ -30,6 +32,9 @@ import com.pelico.screenofftimer.widget.TrafficWidget
  * 只管三件事 —— 注册插件、按需创建页面、转发生命周期；不掺业务逻辑。
  */
 class MainActivity : Activity() {
+
+    /** 当前获得键盘焦点的插件页按键钩子（目前只有 KTV 用：遥控器唤回/返回收面板）。 */
+    var hookKtv: KtvPlayer.KeyHook? = null
 
     private val plugins: List<Plugin> get() = PluginRegistry.all()
 
@@ -179,6 +184,14 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         if (currentId.isNotBlank()) PluginRegistry.get(currentId)?.onPause()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (currentId == "ktv") {
+            val hook = hookKtv
+            if (hook != null && hook.onDispatch(event.keyCode, event)) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onRequestPermissionsResult(

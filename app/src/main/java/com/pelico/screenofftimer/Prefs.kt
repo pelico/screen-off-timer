@@ -54,6 +54,8 @@ object Prefs {
     private const val KEY_KTV_SERVER = "ktv_server"
     private const val KEY_KTV_USER = "ktv_user"
     private const val KEY_KTV_PASS = "ktv_pass"
+    private const val KEY_KTV_CACHED = "ktv_cached"
+    private const val KEY_KTV_FAV = "ktv_fav"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -323,11 +325,31 @@ object Prefs {
         prefs(context).edit().putString(KEY_KTV_SERVER, server.trim().trimEnd('/')).apply()
     }
 
-    /** BASIC 登录账号（家悦K歌默认 admin / admin888；留空则交给 WebView 原生弹窗）。 */
+    /** BASIC 登录账号（家悦K歌默认 admin / admin888）。 */
     fun getKtvUser(context: Context): String = prefs(context).getString(KEY_KTV_USER, "admin").orEmpty()
     fun setKtvUser(context: Context, user: String) { prefs(context).edit().putString(KEY_KTV_USER, user.trim()).apply() }
     fun getKtvPass(context: Context): String = prefs(context).getString(KEY_KTV_PASS, "admin888").orEmpty()
     fun setKtvPass(context: Context, pass: String) { prefs(context).edit().putString(KEY_KTV_PASS, pass).apply() }
+
+    /** 手动缓存过的歌（song_id 集合，逗号分隔）；列表里显示「已存」。 */
+    fun getKtvCached(context: Context): Set<String> =
+        prefs(context).getString(KEY_KTV_CACHED, "").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    fun isKtvCached(context: Context, songId: String): Boolean = songId in getKtvCached(context)
+    fun addKtvCached(context: Context, songId: String) {
+        val s = getKtvCached(context) + songId
+        prefs(context).edit().putString(KEY_KTV_CACHED, s.joinToString(",")).apply()
+    }
+
+    /** 手动收藏的歌曲（本地保存，点歌面板「收藏」页签显示）。 */
+    fun getKtvFav(context: Context): Set<String> =
+        prefs(context).getString(KEY_KTV_FAV, "").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    fun toggleKtvFav(context: Context, songId: String): Boolean {
+        val cur = getKtvFav(context)
+        val on = songId !in cur
+        val next = if (on) cur + songId else cur - songId
+        prefs(context).edit().putString(KEY_KTV_FAV, next.joinToString(",")).apply()
+        return on
+    }
 }
 
 /** 悬浮窗背景，Service 与设置页预览共用一套规则。 */
