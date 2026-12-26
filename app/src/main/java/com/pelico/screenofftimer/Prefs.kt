@@ -51,6 +51,9 @@ object Prefs {
     private const val KEY_LOC_TODAY_DATE = "loc_today_date"
     private const val KEY_LOC_TODAY_FAIL_COUNT = "loc_today_fail_count"
     private const val KEY_LOC_TODAY_FAIL_DATE = "loc_today_fail_date"
+    private const val KEY_KTV_SERVER = "ktv_server"
+    private const val KEY_KTV_USER = "ktv_user"
+    private const val KEY_KTV_PASS = "ktv_pass"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -311,6 +314,20 @@ object Prefs {
             .putLong(KEY_LOC_TODAY_FAIL_COUNT, todayCount)
             .apply()
     }
+
+    // ---------- KTV 点歌（内嵌家悦K歌服务页面） ----------
+    fun getKtvServer(context: Context): String =
+        prefs(context).getString(KEY_KTV_SERVER, "http://100.100.1.1:8090").orEmpty()
+
+    fun setKtvServer(context: Context, server: String) {
+        prefs(context).edit().putString(KEY_KTV_SERVER, server.trim().trimEnd('/')).apply()
+    }
+
+    /** BASIC 登录账号（家悦K歌默认 admin / admin888；留空则交给 WebView 原生弹窗）。 */
+    fun getKtvUser(context: Context): String = prefs(context).getString(KEY_KTV_USER, "admin").orEmpty()
+    fun setKtvUser(context: Context, user: String) { prefs(context).edit().putString(KEY_KTV_USER, user.trim()).apply() }
+    fun getKtvPass(context: Context): String = prefs(context).getString(KEY_KTV_PASS, "admin888").orEmpty()
+    fun setKtvPass(context: Context, pass: String) { prefs(context).edit().putString(KEY_KTV_PASS, pass).apply() }
 }
 
 /** 悬浮窗背景，Service 与设置页预览共用一套规则。 */

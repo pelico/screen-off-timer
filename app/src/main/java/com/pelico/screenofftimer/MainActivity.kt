@@ -17,6 +17,7 @@ import com.pelico.screenofftimer.core.PluginRegistry
 import com.pelico.screenofftimer.core.SwipePager
 import com.pelico.screenofftimer.core.TodoReminder
 import com.pelico.screenofftimer.core.Ui
+import com.pelico.screenofftimer.plugin.KtvPlugin
 import com.pelico.screenofftimer.plugin.LocationPlugin
 import com.pelico.screenofftimer.plugin.ScreenOffPlugin
 import com.pelico.screenofftimer.plugin.SettingsPlugin
@@ -69,6 +70,7 @@ class MainActivity : Activity() {
         PluginRegistry.register(ScreenOffPlugin())
         PluginRegistry.register(SmsPlugin())
         PluginRegistry.register(LocationPlugin())
+        PluginRegistry.register(KtvPlugin())
         PluginRegistry.register(SettingsPlugin())
     }
 
