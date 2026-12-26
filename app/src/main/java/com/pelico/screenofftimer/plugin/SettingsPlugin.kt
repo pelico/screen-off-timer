@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -52,26 +51,6 @@ class SettingsPlugin : Plugin {
         box.addView(sectionLabel(context, "桌面小部件"))
         widgetCard = Ui.card(context)
         box.addView(widgetCard)
-
-        box.addView(sectionLabel(context, "KTV 点歌"))
-        val ktvCard = Ui.card(context)
-        ktvCard.addView(Ui.body(context, "曲库服务地址（KTV 页顶部地址栏也可改）："))
-        val ktvRow = Ui.row(context)
-        val ktvUrl = EditText(context).apply {
-            setText(com.pelico.screenofftimer.Prefs.getKtvServer(context))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setSingleLine(true)
-            hint = "http://100.100.1.1:8090"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        ktvRow.addView(ktvUrl)
-        ktvRow.addView(actionLabel(context, "保存") {
-            com.pelico.screenofftimer.Prefs.setKtvServer(context, ktvUrl.text.toString())
-            Toast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
-        })
-        ktvCard.addView(ktvRow)
-        ktvCard.addView(Ui.hint(context, "连接 KTV 页会自动用这组账号登录（BASIC 认证）；填错时改这里或清空让系统弹窗。"))
-        box.addView(ktvCard)
 
         box.addView(sectionLabel(context, "调试日志"))
         val logCard = Ui.card(context)
