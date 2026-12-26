@@ -49,6 +49,8 @@ object Prefs {
     private const val KEY_LOC_LAST_ERROR = "loc_last_error"
     private const val KEY_LOC_TODAY_COUNT = "loc_today_count"
     private const val KEY_LOC_TODAY_DATE = "loc_today_date"
+    private const val KEY_LOC_TODAY_FAIL_COUNT = "loc_today_fail_count"
+    private const val KEY_LOC_TODAY_FAIL_DATE = "loc_today_fail_date"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -270,6 +272,13 @@ object Prefs {
 
     fun getLocSentCount(context: Context): Long = prefs(context).getLong(KEY_LOC_SENT_COUNT, 0L)
     fun getLocFailCount(context: Context): Long = prefs(context).getLong(KEY_LOC_FAIL_COUNT, 0L)
+
+    fun getLocTodayFailCount(context: Context): Long {
+        val p = prefs(context)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        return if (p.getString(KEY_LOC_TODAY_FAIL_DATE, "") == today)
+            p.getLong(KEY_LOC_TODAY_FAIL_COUNT, 0L) else 0L
+    }
     fun getLocLastSentTime(context: Context): Long = prefs(context).getLong(KEY_LOC_LAST_SENT_TIME, 0L)
     fun getLocLastError(context: Context): String =
         prefs(context).getString(KEY_LOC_LAST_ERROR, "").orEmpty()
@@ -293,9 +302,13 @@ object Prefs {
     }
 
     fun recordLocFail(context: Context, error: String) {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val todayCount = getLocTodayFailCount(context) + 1
         prefs(context).edit()
             .putLong(KEY_LOC_FAIL_COUNT, getLocFailCount(context) + 1)
             .putString(KEY_LOC_LAST_ERROR, error.take(120))
+            .putString(KEY_LOC_TODAY_FAIL_DATE, today)
+            .putLong(KEY_LOC_TODAY_FAIL_COUNT, todayCount)
             .apply()
     }
 }

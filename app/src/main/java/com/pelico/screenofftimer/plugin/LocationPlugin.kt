@@ -467,10 +467,10 @@ class LocationPlugin : Plugin {
         }
         val sent = Prefs.getLocSentCount(ctx)
         val today = Prefs.getLocTodayCount(ctx)
-        val fail = Prefs.getLocFailCount(ctx)
+        val todayFail = Prefs.getLocTodayFailCount(ctx)
         val lastSent = Prefs.getLocLastSentTime(ctx)
         val lastErr = Prefs.getLocLastError(ctx)
-        statusBox.addView(Ui.hint(ctx, "累计同步成功 $sent 次 · 今日 $today 次 · 失败 $fail 次").apply {
+        statusBox.addView(Ui.hint(ctx, "累计同步成功 $sent 次 · 今日同步 $today 次 · 今日失败 $todayFail 次").apply {
             setPadding(0, Ui.dp(ctx, 6), 0, 0)
         })
         if (lastSent > 0L) {
