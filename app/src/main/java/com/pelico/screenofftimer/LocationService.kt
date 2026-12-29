@@ -452,24 +452,39 @@ class LocationService : Service() {
     /**
      * 心跳时主动请求一次定位（最长等 20 秒，在后台线程调用），
      * 不依赖被动回调，避免后台定位回调被 ROM 限制后心跳发不出任何点。
-     * GPS 与网络两个源同时挂监听，谁先出点用谁：开了「优先 GPS」但室内
-     * 取不到 GPS 时，网络定位也能兜底。
+     * GPS 与网络两个源同时挂监听。结束等待的条件是「精度达标」而不是「谁先出点」：
+     * 网络点通常更快，但若超出精度上限会被 handleLocation 丢弃，而 GPS 已被停掉，
+     * 这次心跳就白跑了——不达标的点先记着当兜底，继续等更准的点直到超时。
      */
     private fun requestFreshFix(): Location? {
         val lm = locationManager
         val gpsOk = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
         val netOk = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
-        // 两个源都注册，谁先出点用谁
+        // 两个源都注册，精度达标的点先到先用
         val providers = mutableListOf<String>()
         if (gpsOk) providers += LocationManager.GPS_PROVIDER
         if (netOk) providers += LocationManager.NETWORK_PROVIDER
         if (providers.isEmpty()) return null
-        var result: Location? = null
+
+        val maxAcc = Prefs.getLocAccuracyMax(this).toFloat()
+        val lock = Any()
+        var best: Location? = null
+        var bestAcc = Float.MAX_VALUE
+        var accurate: Location? = null
         val latch = java.util.concurrent.CountDownLatch(1)
         val l = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                result = location
-                latch.countDown()
+                val acc = location.accuracy
+                synchronized(lock) {
+                    if (acc < bestAcc) {
+                        best = location
+                        bestAcc = acc
+                    }
+                    if (acc <= maxAcc && accurate == null) {
+                        accurate = location
+                        latch.countDown()
+                    }
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
@@ -485,7 +500,7 @@ class LocationService : Service() {
         for (p in providers) {
             try { lm.removeUpdates(l) } catch (_: Exception) {}
         }
-        return result
+        return accurate ?: best
     }
 
     private fun createChannel() {
