@@ -65,7 +65,7 @@ class LocationPlugin : Plugin {
         box.addView(statusBox)
 
         swEnable = Ui.toggleRow(
-            context, box, "启用防丢", "周期采集并同步到 Traccar 地图，随时找回设备",
+            context, box, "启用防丢", "周期上报位置到地图，随时找回设备",
             checked = Prefs.getLocEnabled(context), bold = true
         ) { checked ->
             if (!suppressSwitch) onToggle(checked)
@@ -107,7 +107,7 @@ class LocationPlugin : Plugin {
         qRow.addView(btnDrain)
         qRow.addView(btnClear)
         cardQueue.addView(qRow)
-        cardQueue.addView(Ui.hint(context, "断网时暂存，联网后按顺序同步；最多 5000 条，超过 7 天自动丢弃"))
+        cardQueue.addView(Ui.hint(context, "断网暂存，联网自动补发；上限 5000 条"))
         box.addView(cardQueue)
 
         // ── 同步通道（折叠）──
@@ -115,11 +115,11 @@ class LocationPlugin : Plugin {
             etServer = Ui.field(context, "http://100.100.1.5:5055", 1)
             etServer.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             card.addView(etServer)
-            card.addView(Ui.hint(context, "填同步服务地址与端口，通常 5055；坐标直传"))
+            card.addView(Ui.hint(context, "同步服务地址与端口，通常 5055"))
 
             etDeviceId = Ui.field(context, "设备唯一 ID，如 demo-phone-001", 1)
             card.addView(etDeviceId)
-            card.addView(Ui.hint(context, "须与同步服务里「设备 → 唯一标识」一致"))
+            card.addView(Ui.hint(context, "与服务端设备的唯一标识一致"))
 
             etInterval = Ui.field(context, "同步间隔（秒，最小 60）", 1)
             etInterval.inputType = InputType.TYPE_CLASS_NUMBER
@@ -170,18 +170,15 @@ class LocationPlugin : Plugin {
 
         Ui.collapsible(context, box, "同步服务怎么配") { c ->
             c.addView(Ui.body(context,
-                "① 在 100.100.1.5:8082 打开同步服务（admin@admin.com）。\n" +
-                        "② 左侧「设备」→ 添加，唯一标识填一个 ID（例如 demo-phone-001）。\n" +
-                        "③ 把同一 ID 填到本页「设备唯一 ID」，服务器填 http://100.100.1.5:5055。\n" +
-                        "④ 打开开关，点「立即同步」，地图出现设备即可；几天后可到 Reports → Route / Trips 按日期看轨迹与活动范围。"))
+                "① 打开 100.100.1.5:8082，「设备」→ 添加，唯一标识填一个 ID。\n" +
+                        "② 本页服务器填 http://100.100.1.5:5055，设备 ID 填同一个，打开开关即可。\n" +
+                        "③ 轨迹回放：Reports → Route / Trips 按日期看。"))
         }
         Ui.collapsible(context, box, "轨迹有缺口怎么办") { c ->
             c.addView(Ui.body(context,
-                "① 到「设置 → 保活自检」把后台位置权限、忽略电池优化、自启动等项补齐，那里会实时显示各项状态。\n" +
-                        "② 长时间无网时位置会先存本机，联网后自动同步，不要清空队列。\n" +
-                        "③ 精度差时勾上「优先 GPS」并把精度上限调小，静止心跳周期建议 5~10 分钟。\n" +
-                        "⑤ 开启「静止省电退避」后，同一位置静止 30 分钟会自动降到 10 分钟、60 分钟降到 30 分钟；" +
-                        "一旦移动超过阈值会立刻恢复基础周期，省电不影响移动轨迹。"))
+                "① 到「设置 → 保活自检」补齐后台位置、电池白名单、自启动。\n" +
+                        "② 断网时位置先存本机，联网自动补发。\n" +
+                        "③ 精度差就勾「优先 GPS」并调小精度上限；静止时开「省电退避」可降周期，移动自动恢复。"))
         }
 
         loadConfig()
@@ -409,7 +406,6 @@ class LocationPlugin : Plugin {
         val perm = hasFine(ctx)
         val okConfig = LocationService.configured(ctx)
         val backlog = LocationQueue.size(ctx)
-        val last = Prefs.getLocLastFixTime(ctx)
         val active = enabled && perm && okConfig
 
         statusBox.removeAllViews()
@@ -434,20 +430,13 @@ class LocationPlugin : Plugin {
             actionText = null
             actionRun = null
         }
-        val level = Prefs.getLocBackoffLevel(ctx)
         val intervalMin = LocationService.effectiveIntervalSec(ctx) / 60
-        val baseMin = Prefs.getLocIntervalSec(ctx) / 60
-        val cadence = if (Prefs.getLocBackoffEnabled(ctx) && level > 0) {
-            "当前周期：$intervalMin 分钟（静止退避中，移动后恢复 $baseMin 分钟）"
-        } else {
-            "当前周期：$intervalMin 分钟 · 设备 ${Prefs.getLocDeviceId(ctx)}"
-        }
         statusBox.addView(Ui.statusLine(ctx, head, color, actionText, onClick = actionRun))
         statusBox.addView(Ui.hint(ctx, when {
             !enabled -> "打开开关后按周期同步位置"
             !perm -> "缺少位置权限"
             !okConfig -> "还没填服务器地址或设备 ID"
-            else -> cadence
+            else -> "当前周期：$intervalMin 分钟"
         }))
 
         if (active) {
@@ -459,23 +448,11 @@ class LocationPlugin : Plugin {
                 keepAliveHint(ctx, "保活待完善：${missing.joinToString("、")}（设置 → 保活自检）")
             }
         }
-        if (last > 0L) {
-            val ago = (System.currentTimeMillis() - last) / 1000L
-            statusBox.addView(Ui.hint(ctx, "上次采集位置：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
-                setPadding(0, Ui.dp(ctx, 4), 0, 0)
-            })
-        }
-        val sent = Prefs.getLocSentCount(ctx)
-        val today = Prefs.getLocTodayCount(ctx)
-        val todayFail = Prefs.getLocTodayFailCount(ctx)
         val lastSent = Prefs.getLocLastSentTime(ctx)
         val lastErr = Prefs.getLocLastError(ctx)
-        statusBox.addView(Ui.hint(ctx, "累计同步成功 $sent 次 · 今日同步 $today 次 · 今日失败 $todayFail 次").apply {
-            setPadding(0, Ui.dp(ctx, 6), 0, 0)
-        })
         if (lastSent > 0L) {
             val ago = (System.currentTimeMillis() - lastSent) / 1000L
-            statusBox.addView(Ui.hint(ctx, "上次同步成功：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
+            statusBox.addView(Ui.hint(ctx, "上次同步：${if (ago < 60) "刚刚" else "${ago / 60} 分钟前"}").apply {
                 setPadding(0, Ui.dp(ctx, 4), 0, 0)
             })
         }
