@@ -33,6 +33,7 @@ class TodoPlugin : Plugin {
     override val id = "todo"
     override val title = "待办"
     override val tabTitle = "待办"
+    override val tabIcon = "✅"
 
     private var context: Context? = null
     private var listBox: LinearLayout? = null
@@ -136,12 +137,22 @@ class TodoPlugin : Plugin {
             val row = Ui.row(ctx).apply {
                 setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 4))
             }
-            val mark = View(ctx).apply {
+            val mark = TextView(ctx).apply {
+                // 圆形勾选钮：完成实心绿勾，未完成空心圆，看得出来是按钮也能点
+                text = if (item.done) "✓" else ""
+                gravity = android.view.Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(0xFFFFFFFF.toInt())
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(if (item.done) Ui.OK else Ui.OFF)
+                    if (item.done) {
+                        setColor(Ui.OK)
+                    } else {
+                        setColor(0x00000000)
+                        setStroke(Ui.dp(ctx, 2), Ui.OFF)
+                    }
                 }
-                layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 12), Ui.dp(ctx, 12)).apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 22), Ui.dp(ctx, 22)).apply {
                     marginEnd = Ui.dp(ctx, 10)
                 }
                 setOnClickListener { toggle(item.id) }
@@ -156,14 +167,22 @@ class TodoPlugin : Plugin {
             }
             val del = TextView(ctx).apply {
                 setText("删除")
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(Ui.INK3)
-                setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(Ui.INK2)
+                // 大一点的点击热区，误触代价高（删除不可撤销）
+                setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8))
                 setOnClickListener {
-                    TodoReminder.cancel(ctx, item.id)
-                    TodoStore.remove(ctx, item.id)
-                    render()
-                    TrafficWidget.refreshAll(ctx)
+                    AlertDialog.Builder(ctx)
+                        .setTitle("删除待办")
+                        .setMessage(item.text)
+                        .setPositiveButton("删除") { _, _ ->
+                            TodoReminder.cancel(ctx, item.id)
+                            TodoStore.remove(ctx, item.id)
+                            render()
+                            TrafficWidget.refreshAll(ctx)
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
                 }
             }
             row.addView(mark)

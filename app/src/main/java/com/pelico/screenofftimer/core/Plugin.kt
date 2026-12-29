@@ -14,6 +14,9 @@ interface Plugin {
     /** 底部标签用的短名，默认与 title 一致。 */
     val tabTitle: String get() = title
 
+    /** 底部标签的符号图标（纯字符，零资源），默认空。 */
+    val tabIcon: String get() = ""
+
     /** 构建该插件的页面视图，context 为 Activity。 */
     fun createView(context: Context): View
 

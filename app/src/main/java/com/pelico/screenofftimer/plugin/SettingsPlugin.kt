@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.pelico.screenofftimer.Prefs
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.KeepAlive
 import com.pelico.screenofftimer.core.Plugin
@@ -26,6 +27,7 @@ import com.pelico.screenofftimer.widget.TrafficWidgetProvider
 class SettingsPlugin : Plugin {
     override val id = "settings"
     override val title = "设置"
+    override val tabIcon = "⚙️"
 
     private var activity: Activity? = null
     private var viewContext: Context? = null
@@ -51,6 +53,20 @@ class SettingsPlugin : Plugin {
         box.addView(sectionLabel(context, "桌面小部件"))
         widgetCard = Ui.card(context)
         box.addView(widgetCard)
+
+        box.addView(sectionLabel(context, "外观"))
+        val themeCard = Ui.card(context)
+        Ui.toggleRow(
+            context, themeCard, "深色模式", "手动切换，不跟随系统；夜间更省眼",
+            checked = Prefs.getUiDark(context)
+        ) { on ->
+            if (Prefs.getUiDark(context) == on) return@toggleRow
+            Prefs.setUiDark(context, on)
+            Ui.applyTheme(on)
+            DebugLog.i("ui dark=$on")
+            (activity)?.recreate()
+        }
+        box.addView(themeCard)
 
         box.addView(sectionLabel(context, "调试日志"))
         val logCard = Ui.card(context)

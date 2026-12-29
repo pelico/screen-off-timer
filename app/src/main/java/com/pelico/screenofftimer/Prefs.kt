@@ -37,6 +37,7 @@ object Prefs {
     private const val KEY_LOC_SEND_BATTERY = "loc_send_battery"
     private const val KEY_LOC_LAST_FIX_TIME = "loc_last_fix_time"
     private const val KEY_LOC_LAST_TICK_TIME = "loc_last_tick_time"
+    private const val KEY_UI_DARK = "ui_dark"
     private const val KEY_LOC_LAST_LAT = "loc_last_lat"
     private const val KEY_LOC_LAST_LON = "loc_last_lon"
     private const val KEY_LOC_ANCHOR_LAT = "loc_anchor_lat"
@@ -64,6 +65,13 @@ object Prefs {
     }
 
     fun isPaused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
+
+    /** 深色模式：手动切换，不跟随系统。 */
+    fun getUiDark(context: Context): Boolean = prefs(context).getBoolean(KEY_UI_DARK, false)
+
+    fun setUiDark(context: Context, dark: Boolean) {
+        prefs(context).edit().putBoolean(KEY_UI_DARK, dark).apply()
+    }
 
     fun getRemaining(context: Context): Long = prefs(context).getLong(KEY_REMAINING, 0L)
 
@@ -365,9 +373,12 @@ object BubbleStyle {
             Color.HSVToColor(floatArrayOf((hue - 1).toFloat(), 0.78f, 0.58f))
         }
         val alpha = Prefs.getBubbleAlpha(context)
+        // 圆角 0 会变成直角黑块，观感生硬；0 视为「默认圆角」24dp
+        val radiusSetting = Prefs.getBubbleRadius(context)
+        val radiusDp = if (radiusSetting <= 0) 24f else radiusSetting * 0.6f
         val radiusPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
-            Prefs.getBubbleRadius(context) * 0.6f,
+            radiusDp,
             context.resources.displayMetrics
         )
         return GradientDrawable().apply {

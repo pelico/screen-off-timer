@@ -29,6 +29,8 @@ import com.pelico.screenofftimer.core.Ui
 class ScreenOffPlugin : Plugin {
     override val id = "screenoff"
     override val title = "熄屏"
+    override val tabTitle = "熄屏"
+    override val tabIcon = "⏱"
 
     private var activity: Activity? = null
     private lateinit var etMinutes: EditText
@@ -39,21 +41,65 @@ class ScreenOffPlugin : Plugin {
     override fun createView(context: Context): View {
         activity = context as? Activity
         val v = LayoutInflater.from(context).inflate(R.layout.fragment_screenoff, null)
+        // 布局里颜色写死为浅色值，深色模式下按映射表整体换肤
+        v.setBackgroundColor(Ui.BG)
+        val remap = mapOf(
+            0xFF1F2733.toInt() to Ui.INK,
+            0xFF5C6875.toInt() to Ui.INK2,
+            0xFF9AA5B1.toInt() to Ui.INK3,
+            0xFF455A64.toInt() to Ui.BTN_TEXT
+        )
+        fun recolor(view: View) {
+            if (view is TextView) remap[view.textColors.defaultColor]?.let { view.setTextColor(it) }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) recolor(view.getChildAt(i))
+            }
+        }
+        recolor(v)
         etMinutes = v.findViewById(R.id.etMinutes)
         statusBox = v.findViewById(R.id.statusBox)
         btnStart = v.findViewById(R.id.btnStart)
         btnCancel = v.findViewById(R.id.btnCancel)
 
-        etMinutes.setText(Prefs.getLastMinutes(context).toString())
-
-        listOf(R.id.btn15 to 15, R.id.btn30 to 30, R.id.btn45 to 45, R.id.btn60 to 60)
-            .forEach { (id, minutes) ->
-                v.findViewById<Button>(id).setOnClickListener {
-                    etMinutes.setText(minutes.toString())
-                    etMinutes.setSelection(etMinutes.text.length)
+        val quickButtons = listOf(
+            v.findViewById<Button>(R.id.btn15) to 15,
+            v.findViewById<Button>(R.id.btn30) to 30,
+            v.findViewById<Button>(R.id.btn45) to 45,
+            v.findViewById<Button>(R.id.btn60) to 60
+        )
+        fun refreshQuickSelection() {
+            val cur = etMinutes.text.toString().toLongOrNull()
+            quickButtons.forEach { (btn, minutes) ->
+                val on = cur == minutes.toLong()
+                btn.stateListAnimator = null
+                if (on) {
+                    btn.background = Ui.selectedBg(context)
+                    btn.setTextColor(0xFFFFFFFF.toInt())
+                } else {
+                    btn.background = Ui.btnBg(context)
+                    btn.setTextColor(Ui.BTN_TEXT)
                 }
             }
+        }
 
+        etMinutes.setText(Prefs.getLastMinutes(context).toString())
+
+        quickButtons.forEach { (btn, minutes) ->
+            btn.setOnClickListener {
+                etMinutes.setText(minutes.toString())
+                etMinutes.setSelection(etMinutes.text.length)
+                refreshQuickSelection()
+            }
+        }
+        etMinutes.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = refreshQuickSelection()
+        })
+        refreshQuickSelection()
+
+        btnStart.background = Ui.primaryBg(context)
+        btnCancel.background = Ui.btnBg(context)
         btnStart.setOnClickListener { startTimer() }
         btnCancel.setOnClickListener { cancelTimer() }
         setupAppearance(v)
@@ -104,7 +150,8 @@ class ScreenOffPlugin : Plugin {
             val hue = Prefs.getBubbleHue(ctx)
             tvHue.text = if (hue == 0) "默认黑" else "色相 $hue"
             tvAlpha.text = "${Prefs.getBubbleAlpha(ctx) * 100 / 255}%"
-            tvRadius.text = "${Prefs.getBubbleRadius(ctx)}"
+            val r = Prefs.getBubbleRadius(ctx)
+            tvRadius.text = if (r == 0) "默认" else "$r"
             tvPreview.background = com.pelico.screenofftimer.BubbleStyle.drawable(ctx, false)
         }
 

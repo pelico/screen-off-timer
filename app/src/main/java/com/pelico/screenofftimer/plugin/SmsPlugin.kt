@@ -30,6 +30,7 @@ class SmsPlugin : Plugin {
     override val id = "sms"
     override val title = "短信转发"
     override val tabTitle = "短信推送"
+    override val tabIcon = "📩"
 
     private var activity: Activity? = null
     private lateinit var etWebhook: EditText
@@ -45,21 +46,17 @@ class SmsPlugin : Plugin {
         val (scroll, box) = Ui.scrollable(context)
         box.addView(Ui.title(context, "短信转发"))
 
-        statusBox = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = Ui.dp(context, 6); bottomMargin = Ui.dp(context, 4) }
-        }
-        box.addView(statusBox)
-
-        // ── 开关 ──
+        // ── 状态 + 主开关（合并进一张卡）──
+        val cardTop = Ui.card(context)
+        statusBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        cardTop.addView(statusBox)
         swEnable = Ui.toggleRow(
-            context, box, "启用转发", "收到短信即时推送到钉钉群",
+            context, cardTop, "启用转发", "收到短信即时推送到钉钉群",
             checked = Prefs.getSmsEnabled(context), bold = true
         ) { checked ->
             if (!suppressSwitch) onToggle(checked)
         }
+        box.addView(cardTop)
 
         // ── 消息附加信息 ──
         val cardMeta = Ui.card(context)
@@ -120,8 +117,9 @@ class SmsPlugin : Plugin {
         cardFilter.addView(etFilterKw)
         box.addView(cardFilter)
 
-        // ── 钉钉通道（折叠放后面，与防丢同步通道一致）──
-        Ui.collapsible(context, box, "钉钉通道") { card ->
+        // ── 配置与帮助（合并成一张折叠卡，内部用分隔线分段）──
+        Ui.collapsible(context, box, "配置与帮助") { c ->
+            c.addView(Ui.section(context, "钉钉通道"))
             var showPlain = false
             val tvReveal = TextView(context).apply {
                 text = "显示明文"
@@ -137,15 +135,15 @@ class SmsPlugin : Plugin {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             cfgHead.addView(tvReveal)
-            card.addView(cfgHead)
+            c.addView(cfgHead)
 
             etWebhook = Ui.field(context, "Webhook 地址", 2).apply {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
                 transformationMethod = PasswordTransformationMethod.getInstance()
             }
-            card.addView(etWebhook)
+            c.addView(etWebhook)
 
-            card.addView(TextView(context).apply {
+            c.addView(TextView(context).apply {
                 text = "加签密钥（机器人选「加签」才需要）"
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Ui.INK3)
@@ -155,7 +153,7 @@ class SmsPlugin : Plugin {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
                 transformationMethod = PasswordTransformationMethod.getInstance()
             }
-            card.addView(etSecret)
+            c.addView(etSecret)
 
             tvReveal.setOnClickListener {
                 showPlain = !showPlain
@@ -185,16 +183,16 @@ class SmsPlugin : Plugin {
             btnTest.setOnClickListener { sendTest() }
             btnRow.addView(btnSave)
             btnRow.addView(btnTest)
-            card.addView(btnRow)
-        }
+            c.addView(btnRow)
 
-        // ── 帮助（折叠）──
-        Ui.collapsible(context, box, "机器人怎么配") { c ->
+            c.addView(Ui.divider(context))
+            c.addView(Ui.section(context, "机器人怎么配"))
             c.addView(Ui.body(context,
                 "钉钉群设置 → 机器人 → 添加「自定义」机器人。\n" +
                         "安全设置选「加签」，SEC 密钥一并填入；Webhook 填到上面，点「发送测试」验证。"))
-        }
-        Ui.collapsible(context, box, "收不到短信怎么办") { c ->
+
+            c.addView(Ui.divider(context))
+            c.addView(Ui.section(context, "收不到短信怎么办"))
             c.addView(Ui.body(context,
                 "① 启动管理设为「手动管理」，自启动、关联启动、后台活动全开。\n" +
                         "② 信息设置里关闭「验证码安全保护」。\n" +
@@ -360,7 +358,7 @@ class SmsPlugin : Plugin {
             Ui.hint(
                 ctx,
                 when {
-                    !enabled -> "打开开关后开始转发，长按开关项可查看说明"
+                    !enabled -> "打开开关后开始转发"
                     !perm -> "缺少短信接收权限"
                     !webhookOk -> "还没填 Webhook 地址"
                     else -> "新短信即时推送 · ${if (filterOn) "按规则过滤" else "全部短信"}"

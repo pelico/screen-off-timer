@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var pager: SwipePager
     private lateinit var tabBar: LinearLayout
     private val labels = mutableListOf<TextView>()
+    private val icons = mutableListOf<TextView>()
     private val dots = mutableListOf<View>()
     private val views = mutableMapOf<String, View>()
     private var currentId = ""
@@ -44,11 +46,15 @@ class MainActivity : Activity() {
         DebugLog.init(applicationContext)
         DebugLog.i("MainActivity onCreate")
         TodoReminder.rescheduleAll(this)
+        applyTheme()
 
         registerPlugins()
         setContentView(R.layout.activity_main)
         pager = findViewById(R.id.pager)
         tabBar = findViewById(R.id.tabBar)
+        findViewById<View>(R.id.rootBox).setBackgroundColor(Ui.BG)
+        findViewById<View>(R.id.tabDivider).setBackgroundColor(Ui.LINE)
+        tabBar.setBackgroundColor(Ui.CARD)
 
         pager.setUpPages(plugins.size)
         plugins.forEachIndexed { index, plugin -> tabBar.addView(buildTab(plugin, index)) }
@@ -63,6 +69,22 @@ class MainActivity : Activity() {
         DebugLog.i("pager ready, ${plugins.size} pages")
     }
 
+    /** 深色 / 浅色：读取 Prefs 应用到 Ui，并同步状态栏颜色与图标深浅。 */
+    private fun applyTheme() {
+        Ui.applyTheme(Prefs.getUiDark(this))
+        window.statusBarColor = Ui.BG
+        window.navigationBarColor = Ui.CARD
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            var flags = window.decorView.systemUiVisibility
+            flags = if (Ui.dark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
+            window.decorView.systemUiVisibility = flags
+        }
+    }
+
     private fun registerPlugins() {
         if (PluginRegistry.all().isNotEmpty()) return
         PluginRegistry.register(TodoPlugin())
@@ -72,12 +94,19 @@ class MainActivity : Activity() {
         PluginRegistry.register(SettingsPlugin())
     }
 
-    /** 底部标签项：文字 + 选中圆点。 */
+    /** 底部标签项：符号图标 + 文字 + 选中圆点。 */
     private fun buildTab(plugin: Plugin, index: Int): View {
+        val icon = TextView(this).apply {
+            text = plugin.tabIcon
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
         val label = TextView(this).apply {
             text = plugin.tabTitle
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
+            includeFontPadding = false
         }
         val dot = View(this).apply {
             background = GradientDrawable().apply {
@@ -85,7 +114,7 @@ class MainActivity : Activity() {
                 setColor(Ui.ACCENT)
             }
             layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 4), Ui.dp(this@MainActivity, 4))
-                .apply { topMargin = Ui.dp(this@MainActivity, 5) }
+                .apply { topMargin = Ui.dp(this@MainActivity, 4) }
             alpha = 0f
         }
         val item = LinearLayout(this).apply {
@@ -103,9 +132,11 @@ class MainActivity : Activity() {
                 if (pager.currentIndex != index) pager.setCurrent(index)
             }
         }
+        item.addView(icon)
         item.addView(label)
         item.addView(dot)
         labels.add(label)
+        icons.add(icon)
         dots.add(dot)
         return item
     }
@@ -144,7 +175,7 @@ class MainActivity : Activity() {
     private fun updateTabs(index: Int) {
         labels.forEachIndexed { i, label ->
             val on = i == index
-            label.setTextColor(if (on) Ui.ACCENT else Ui.INK3)
+            label.setTextColor(if (on) Ui.ACCENT else Ui.INK2)
             label.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         dots.forEachIndexed { i, dot ->
