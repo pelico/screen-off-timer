@@ -71,7 +71,7 @@ object KeepAlive {
             Item("通知权限", "前台服务常驻通知", notif, true),
             Item("忽略电池优化", "Doze 下保证网络与转发可达", ignoreBattery, true),
             brandItem(),
-            Item("开机自启", "BOOT_COMPLETED 已注册，受 ROM 自启开关约束", true, false)
+            Item("开机自启", "重启后自动恢复，受 ROM 自启开关约束", true, false)
         )
         if (com.pelico.screenofftimer.Prefs.getLocEnabled(context)) {
             val loc = com.pelico.screenofftimer.LocationService.hasLocationPermission(context) &&

@@ -73,14 +73,15 @@ object LocationQueue {
         try {
             val server = Prefs.getLocServer(ctx)
             if (server.isBlank()) return 0
-            repeat(MAX_BATCHES) {
+            var batchesLeft = MAX_BATCHES
+            while (batchesLeft-- > 0) {
                 val nowSec = System.currentTimeMillis() / 1000L
 
                 // 锁内只取快照 + 清掉过期点，锁外做网络请求
                 val batch = synchronized(lock) {
                     val f = file(ctx)
                     if (!f.exists()) return@synchronized emptyList<String>()
-                    val lines = try { f.readLines() } catch (_: Exception) { return@synchronized emptyList() }
+                    val lines = try { f.readLines() } catch (_: Exception) { return@synchronized emptyList<String>() }
                     val keep = mutableListOf<String>()
                     val due = mutableListOf<String>()
                     for (line in lines) {
@@ -94,7 +95,7 @@ object LocationQueue {
                     }
                     due
                 }
-                if (batch.isEmpty()) return@repeat
+                if (batch.isEmpty()) break
 
                 var batchSent = 0
                 for (line in batch) {
@@ -132,7 +133,7 @@ object LocationQueue {
                     }
                 }
                 sent += batchSent
-                if (batchSent < batch.size) return@repeat // 本批失败，停止后续批次
+                if (batchSent < batch.size) break // 本批失败，停止后续批次
             }
             if (sent > 0) DebugLog.i("loc backlog resent $sent")
             return sent

@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.pelico.screenofftimer.TodoReminderReceiver
 
 /** 待办到期提醒：系统精确闹钟调度，重启/升级后统一重建。 */
@@ -30,8 +31,22 @@ object TodoReminder {
             am.cancel(pi)
             return
         }
-        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.remindAt, pi)
+        try {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.remindAt, pi)
+            } else {
+                window(am, item.remindAt, pi)
+            }
+        } catch (_: SecurityException) {
+            // 无精确闹钟权限时退到窗口闹钟，最多延迟几分钟
+            window(am, item.remindAt, pi)
+        }
         DebugLog.i("todo remind scheduled: id=${item.id}, at=${item.remindAt}")
+    }
+
+    private fun window(am: AlarmManager, at: Long, pi: PendingIntent) {
+        am.setWindow(AlarmManager.RTC_WAKEUP, at, 10L * 60 * 1000L, pi)
     }
 
     fun cancel(context: Context, id: Long) {
