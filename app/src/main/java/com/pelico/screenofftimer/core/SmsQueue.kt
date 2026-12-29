@@ -18,6 +18,7 @@ object SmsQueue {
     /** 每轮最多补发几条：Receiver 的 goAsync 窗口只有几十秒，不能一次打满。 */
     private const val DRAIN_BATCH = 5
     private val lock = Any()
+    private val draining = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** 当前积压条数。 */
     fun size(ctx: Context): Int = synchronized(lock) { read(ctx).length() }
@@ -45,6 +46,16 @@ object SmsQueue {
         val webhook = Prefs.getSmsWebhook(ctx)
         val secret = Prefs.getSmsSecret(ctx)
         if (webhook.isBlank() || !Prefs.getSmsEnabled(ctx)) return
+        // 单飞：两个线程同时补发会取到同一批、各删一次队首，把没发的也删掉
+        if (!draining.compareAndSet(false, true)) return
+        try {
+            drainLocked(webhook, secret, ctx)
+        } finally {
+            draining.set(false)
+        }
+    }
+
+    private fun drainLocked(webhook: String, secret: String, ctx: Context) {
 
         // 锁内只取快照、不动队列：发成功之后才移除，
         // 中途进程被杀最多重发（钉钉重复一条），不会丢消息

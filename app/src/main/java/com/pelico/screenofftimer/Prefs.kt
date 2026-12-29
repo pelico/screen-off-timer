@@ -36,6 +36,7 @@ object Prefs {
     private const val KEY_LOC_USE_GPS = "loc_use_gps"
     private const val KEY_LOC_SEND_BATTERY = "loc_send_battery"
     private const val KEY_LOC_LAST_FIX_TIME = "loc_last_fix_time"
+    private const val KEY_LOC_LAST_TICK_TIME = "loc_last_tick_time"
     private const val KEY_LOC_LAST_LAT = "loc_last_lat"
     private const val KEY_LOC_LAST_LON = "loc_last_lon"
     private const val KEY_LOC_ANCHOR_LAT = "loc_anchor_lat"
@@ -233,6 +234,14 @@ object Prefs {
 
     fun setLocLastFixTime(context: Context, time: Long) {
         prefs(context).edit().putLong(KEY_LOC_LAST_FIX_TIME, time).apply()
+    }
+
+    /** 上次心跳尝试时间：取不到点时用它兜住重试节奏，避免每分钟空转。 */
+    fun getLocLastTickTime(context: Context): Long =
+        prefs(context).getLong(KEY_LOC_LAST_TICK_TIME, 0L)
+
+    fun setLocLastTickTime(context: Context, time: Long) {
+        prefs(context).edit().putLong(KEY_LOC_LAST_TICK_TIME, time).apply()
     }
 
     fun getLocLastLat(context: Context): Float = prefs(context).getFloat(KEY_LOC_LAST_LAT, 0f)

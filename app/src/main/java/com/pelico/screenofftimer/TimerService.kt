@@ -115,7 +115,8 @@ class TimerService : Service() {
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         powerManager = getSystemService(POWER_SERVICE) as PowerManager
         createChannel()
-        acquireWakeLock()
+        // 暂停状态恢复（如开机恢复）不拿常亮锁，否则暂停期间屏幕一直亮着耗电
+        if (!Prefs.isPaused(this)) acquireWakeLock()
         try {
             registerReceiver(screenReceiver, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -271,9 +272,11 @@ class TimerService : Service() {
         DebugLog.i("timer time up, locking screen")
         releaseWakeLock()
         removeFloatingWindow()
-        // 灭屏休眠期间设备本来就锁着，再 lockNow 会导致下次亮屏瞬间又被锁；
-        // 只在亮屏状态下才主动锁屏
-        if (powerManager.isInteractive) lockScreen()
+        // 亮屏状态下到点才主动锁屏：
+        // - 灭屏休眠期间设备本来就锁着，再 lockNow 会导致亮屏瞬间又被锁；
+        // - 到点超过 90 秒说明 ticker 被推迟过，用户可能已经在正常用手机，只结束不锁
+        val overdue = System.currentTimeMillis() - endTime
+        if (powerManager.isInteractive && overdue in 0..90_000L) lockScreen()
         Prefs.clear(this)
         QuickTileService.refresh(this)
         stopSelf()

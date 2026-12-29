@@ -7,8 +7,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -277,6 +279,16 @@ class LocationService : Service() {
         override fun onProviderDisabled(provider: String) {}
     }
 
+    /**
+     * 系统定位源开关变化：GPS 关掉期间监听只挂在网络定位上，收不到
+     * LocationListener 的 onProviderEnabled，必须靠这个广播重新调度切回。
+     */
+    private val providerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == LocationManager.PROVIDERS_CHANGED_ACTION) reschedule()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         DebugLog.init(applicationContext)
@@ -285,6 +297,12 @@ class LocationService : Service() {
         alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         createChannel()
+        try {
+            registerReceiver(
+                providerReceiver,
+                IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
+            )
+        } catch (_: Exception) {}
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         tickPi = PendingIntent.getBroadcast(
@@ -306,6 +324,7 @@ class LocationService : Service() {
 
     override fun onDestroy() {
         cancelSchedule()
+        try { unregisterReceiver(providerReceiver) } catch (_: Exception) {}
         handlerThread?.quitSafely()
         handlerThread = null
         handler = null
@@ -352,14 +371,18 @@ class LocationService : Service() {
     /**
      * 投递下一次心跳。用精确闹钟（一次性，onTick 末尾重新投递），
      * 避免 setInexactRepeating 被系统合并推迟，把 30 分钟退避的到达间隔漂移压到 ±1 分钟。
-     * 触发点以「最近一次定位时间 + 周期」为基准，而不是「当前时刻 + 周期」，
-     * 否则小工具刷新 / 打开 App / 短信唤醒触发的 poll 会把心跳不断往后推。
+     * 触发点以「上次定位 / 上次尝试中较新的那个 + 周期」为基准：
+     * - 只按上次定位算：取不到点时基准停在过去，会被 60s 下限拖着每分钟空转；
+     * - 只按当前时刻算：小工具/短信唤醒触发的 poll 会把心跳不断往后推。
      */
     private fun armTick() {
         val intervalMs = effectiveIntervalSec(this) * 1000L
-        val remainingMs = if (Prefs.getLocLastFixTime(this) > 0L) {
-            val sinceLast = System.currentTimeMillis() - Prefs.getLocLastFixTime(this)
-            (intervalMs - sinceLast).coerceIn(60_000L, intervalMs)
+        val base = maxOf(
+            Prefs.getLocLastFixTime(this),
+            Prefs.getLocLastTickTime(this)
+        )
+        val remainingMs = if (base > 0L) {
+            (intervalMs - (System.currentTimeMillis() - base)).coerceIn(60_000L, intervalMs)
         } else {
             intervalMs
         }
@@ -410,7 +433,9 @@ class LocationService : Service() {
                 return@withWakeLock
             }
             // 心跳主动请求一次定位：被动回调可能被 ROM 限制，缓存超过 10 分钟也不可信；
+            // 记录尝试时间（无论成败），取不到点时下一次心跳也不会缩到每分钟一次；
             // 没取到新点时退回系统缓存兜底
+            Prefs.setLocLastTickTime(this, now)
             val fresh = requestFreshFix()
             val cached = if (fresh == null) {
                 try { locationManager.getLastKnownLocation(currentProvider()) } catch (_: Exception) { null }
@@ -427,12 +452,18 @@ class LocationService : Service() {
     /**
      * 心跳时主动请求一次定位（最长等 20 秒，在后台线程调用），
      * 不依赖被动回调，避免后台定位回调被 ROM 限制后心跳发不出任何点。
+     * GPS 与网络两个源同时挂监听，谁先出点用谁：开了「优先 GPS」但室内
+     * 取不到 GPS 时，网络定位也能兜底。
      */
     private fun requestFreshFix(): Location? {
-        val provider = currentProvider()
-        val gpsOk = try { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
-        val netOk = try { locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
-        if (!gpsOk && !netOk) return null
+        val lm = locationManager
+        val gpsOk = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+        val netOk = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
+        // 两个源都注册，谁先出点用谁
+        val providers = mutableListOf<String>()
+        if (gpsOk) providers += LocationManager.GPS_PROVIDER
+        if (netOk) providers += LocationManager.NETWORK_PROVIDER
+        if (providers.isEmpty()) return null
         var result: Location? = null
         val latch = java.util.concurrent.CountDownLatch(1)
         val l = object : LocationListener {
@@ -445,15 +476,15 @@ class LocationService : Service() {
             override fun onProviderEnabled(provider: String) {}
             override fun onProviderDisabled(provider: String) {}
         }
-        try {
-            locationManager.requestLocationUpdates(provider, 0L, 0f, l, handler!!.looper)
-        } catch (_: Exception) {
-            return null
+        for (p in providers) {
+            try { lm.requestLocationUpdates(p, 0L, 0f, l, handler!!.looper) } catch (_: Exception) {}
         }
         try {
             latch.await(20, java.util.concurrent.TimeUnit.SECONDS)
         } catch (_: InterruptedException) {}
-        try { locationManager.removeUpdates(l) } catch (_: Exception) {}
+        for (p in providers) {
+            try { lm.removeUpdates(l) } catch (_: Exception) {}
+        }
         return result
     }
 

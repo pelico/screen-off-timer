@@ -17,16 +17,18 @@ object SmsFilter {
 
     /** 是否放行该短信。 */
     fun matches(sender: String, body: String, numbers: String, keywords: String): Boolean {
-        // 号码过滤：用前后缀匹配而不是双向 contains——
-        // s.endsWith(nn) 兼容发件号带 +86/86 前缀；
-        // nn.endsWith(s) 且发件号至少 4 位，兼容只记后几位的情况，
-        // 避免很短的发件号恰好是白名单号码的子串时被误放行
+        // 号码过滤：前缀（号段规则如 1069）/ 后缀（发件号带 +86 前缀）/ 记后几位（至少 4 位）
+        // 三种都认；不用双向 contains，避免很短的发件号恰好是白名单子串时被误放行
         val numberList = split(numbers)
         if (numberList.isNotEmpty()) {
             val s = normalize(sender)
             val ok = numberList.any { n ->
                 val nn = normalize(n)
-                nn.isNotEmpty() && (s.endsWith(nn) || (s.length >= 4 && nn.endsWith(s)))
+                nn.isNotEmpty() && (
+                    s.startsWith(nn) ||
+                    s.endsWith(nn) ||
+                    (s.length >= 4 && nn.endsWith(s))
+                )
             }
             if (!ok) return false
         }
