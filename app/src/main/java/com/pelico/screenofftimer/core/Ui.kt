@@ -108,11 +108,13 @@ object Ui {
         val on = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(context, 13).toFloat()
+            setSize(dp(context, 44), dp(context, 26))
             setColor(ACCENT)
         }
         val off = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(context, 13).toFloat()
+            setSize(dp(context, 44), dp(context, 26))
             setColor(TRACK_OFF)
         }
         return android.graphics.drawable.StateListDrawable().apply {

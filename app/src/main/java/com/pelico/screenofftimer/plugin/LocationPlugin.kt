@@ -307,17 +307,19 @@ class LocationPlugin : Plugin {
             onOk()
             return
         }
-        val input = EditText(ctx).apply {
+        // 弹窗内容必须用 dialogContext 创建，否则深色下 EditText 是浅色主题的黑字，配深灰底看不见
+        val dctx = Ui.dialogContext(ctx)
+        val input = EditText(dctx).apply {
             hint = "输入防丢密码"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
-        val box = LinearLayout(ctx).apply {
+        val box = LinearLayout(dctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
             addView(input)
         }
-        AlertDialog.Builder(Ui.dialogContext(ctx))
+        AlertDialog.Builder(dctx)
             .setTitle("需要密码")
             .setView(box)
             .setPositiveButton("确定") { _, _ ->
@@ -336,20 +338,21 @@ class LocationPlugin : Plugin {
     /** 首次启用防丢时的设置密码弹窗：两次输入一致才保存。 */
     private fun askSetPassword(onOk: () -> Unit, onCancel: (() -> Unit)? = null) {
         val ctx = activity ?: return
-        fun pwField(hint: String) = EditText(ctx).apply {
+        val dctx = Ui.dialogContext(ctx)
+        fun pwField(hint: String) = EditText(dctx).apply {
             this.hint = hint
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
         val et1 = pwField("设置密码（停用/改配置时需要）")
         val et2 = pwField("确认密码")
-        val box = LinearLayout(ctx).apply {
+        val box = LinearLayout(dctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
             addView(et1)
             addView(et2)
         }
-        AlertDialog.Builder(Ui.dialogContext(ctx))
+        AlertDialog.Builder(dctx)
             .setTitle("设置防丢密码")
             .setView(box)
             .setCancelable(false)
