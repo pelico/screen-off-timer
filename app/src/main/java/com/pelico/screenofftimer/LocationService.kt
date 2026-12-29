@@ -35,6 +35,8 @@ class LocationService : Service() {
     companion object {
         private const val CHANNEL_ID = "location_report"
         private const val NOTIFICATION_ID = 1002
+        private const val RC_BACKUP_TICK = 9101
+        private const val BACKUP_TICK_DELAY_MS = 10L * 60 * 1000L
         private const val STATIONARY_MS = 30L * 60 * 1000L
         private const val ANCHOR_MOVE_MIN_METERS = 25
 
@@ -109,6 +111,43 @@ class LocationService : Service() {
                 start(context)
             } else {
                 instance?.onTick()
+            }
+        }
+
+        /**
+         * 自检拉活：进程被小工具刷新等时机拉起时调用。
+         * 服务不在就重新拉起前台服务；再补一颗一次性的兜底心跳闹钟，
+         * 即使这次 FGS 启动被系统拦下，闹钟触发时还有一次机会。
+         */
+        fun ensureAlive(context: Context) {
+            if (!Prefs.getLocEnabled(context) || !configured(context) ||
+                    !hasLocationPermission(context) || !hasBackgroundLocation(context)) return
+            poll(context)
+            if (instance != null) return
+            try {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+                val pi = PendingIntent.getBroadcast(
+                    context, RC_BACKUP_TICK,
+                    Intent(context, LocationTickReceiver::class.java).setAction(LocationTickReceiver.ACTION_TICK),
+                    flags
+                )
+                val trigger = SystemClock.elapsedRealtime() + BACKUP_TICK_DELAY_MS
+                val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pi
+                    )
+                } else {
+                    am.setWindow(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger,
+                        10L * 60 * 1000L, pi
+                    )
+                }
+                DebugLog.i("loc ensureAlive: backup tick scheduled")
+            } catch (e: Exception) {
+                DebugLog.e("loc ensureAlive backup failed", e)
             }
         }
 

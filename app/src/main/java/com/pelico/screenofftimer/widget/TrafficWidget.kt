@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.View
 import android.widget.RemoteViews
 import com.pelico.screenofftimer.MainActivity
+import com.pelico.screenofftimer.LocationService
 import com.pelico.screenofftimer.R
 import com.pelico.screenofftimer.core.DebugLog
 import com.pelico.screenofftimer.core.DeviceStatus
@@ -121,6 +122,13 @@ object TrafficWidget {
                 mgr.updateAppWidget(id, views)
             } catch (_: Exception) {
             }
+        }
+        // 小部件每次刷新（系统周期更新 / 用户点击）都会把进程拉起来，
+        // 借这个时机顺带自检防丢服务：不在就拉活，并补一颗兜底心跳。
+        try {
+            LocationService.ensureAlive(context)
+        } catch (e: Exception) {
+            DebugLog.e("widget ensure alive failed", e)
         }
     }
 
