@@ -452,18 +452,27 @@ class LocationService : Service() {
     /**
      * 心跳时主动请求一次定位（最长等 20 秒，在后台线程调用），
      * 不依赖被动回调，避免后台定位回调被 ROM 限制后心跳发不出任何点。
-     * GPS 与网络两个源同时挂监听。结束等待的条件是「精度达标」而不是「谁先出点」：
-     * 网络点通常更快，但若超出精度上限会被 handleLocation 丢弃，而 GPS 已被停掉，
-     * 这次心跳就白跑了——不达标的点先记着当兜底，继续等更准的点直到超时。
+     *
+     * 定位源按「优先 GPS」开关选择，GPS 比网络定位费电得多，不该默认都开：
+     * - 关闭：只用网络定位，网络不可用才退到 GPS；
+     * - 开启：GPS 与网络双源同开，精度达标的点先到先用。
+     *
+     * 结束等待的条件是「精度达标」而不是「谁先出点」：超上限的点会被
+     * handleLocation 丢弃，白跑一次心跳——不达标的点先记着当兜底，
+     * 继续等更准的点直到超时。
      */
     private fun requestFreshFix(): Location? {
         val lm = locationManager
         val gpsOk = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
         val netOk = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
-        // 两个源都注册，精度达标的点先到先用
         val providers = mutableListOf<String>()
-        if (gpsOk) providers += LocationManager.GPS_PROVIDER
-        if (netOk) providers += LocationManager.NETWORK_PROVIDER
+        if (Prefs.getLocUseGps(this)) {
+            if (gpsOk) providers += LocationManager.GPS_PROVIDER
+            if (netOk) providers += LocationManager.NETWORK_PROVIDER
+        } else {
+            if (netOk) providers += LocationManager.NETWORK_PROVIDER
+            if (providers.isEmpty() && gpsOk) providers += LocationManager.GPS_PROVIDER
+        }
         if (providers.isEmpty()) return null
 
         val maxAcc = Prefs.getLocAccuracyMax(this).toFloat()
