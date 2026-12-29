@@ -103,6 +103,31 @@ object Ui {
         cornerRadius = dp(context, 12).toFloat()
     }
 
+    /** 自定义开关轨道：系统轨道是半透明图形，tint 后仍是浅色；这里给实色胶囊。 */
+    fun switchTrack(context: Context): android.graphics.drawable.Drawable {
+        val on = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(context, 13).toFloat()
+            setColor(ACCENT)
+        }
+        val off = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(context, 13).toFloat()
+            setColor(TRACK_OFF)
+        }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), on)
+            addState(intArrayOf(), off)
+        }
+    }
+
+    /** 深色模式下给弹窗套上暗色主题；浅色模式原样返回。 */
+    fun dialogContext(ctx: Context): Context = if (dark) {
+        android.view.ContextThemeWrapper(ctx, android.R.style.Theme_Material_Dialog_Alert)
+    } else {
+        ctx
+    }
+
     /** 主按钮背景：实色强调蓝，圆角 12dp。 */
     fun primaryBg(context: Context): GradientDrawable = GradientDrawable().apply {
         setColor(ACCENT)
@@ -335,9 +360,8 @@ object Ui {
             thumbTintList = android.content.res.ColorStateList(
                 states, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
             )
-            trackTintList = android.content.res.ColorStateList(
-                states, intArrayOf(ACCENT, TRACK_OFF)
-            )
+            // 实色轨道：开启实色蓝、关闭明显灰，不再像被禁用
+            trackDrawable = switchTrack(context)
             setOnCheckedChangeListener { _, on -> onChange(on) }
         }
         container.addView(sw)

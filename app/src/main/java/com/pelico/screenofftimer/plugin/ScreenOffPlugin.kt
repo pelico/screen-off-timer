@@ -56,6 +56,9 @@ class ScreenOffPlugin : Plugin {
             }
         }
         recolor(v)
+        // 两张卡片的白底写在 XML 里，深色模式必须换成主题卡底，否则浅字配白底看不清
+        v.findViewById<LinearLayout>(R.id.cardDuration).background = Ui.cardBg(context)
+        v.findViewById<LinearLayout>(R.id.cardAppearance).background = Ui.cardBg(context)
         etMinutes = v.findViewById(R.id.etMinutes)
         statusBox = v.findViewById(R.id.statusBox)
         btnStart = v.findViewById(R.id.btnStart)

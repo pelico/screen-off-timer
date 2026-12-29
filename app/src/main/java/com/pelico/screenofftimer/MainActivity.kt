@@ -66,10 +66,20 @@ class MainActivity : Activity() {
             val idx = plugins.indexOfFirst { it.id == "todo" }
             if (idx >= 0) pager.setCurrent(idx)
         }
+        // 切换深色模式 recreate 后回到原来的页
+        restoreTabId?.let { id ->
+            val idx = plugins.indexOfFirst { it.id == id }
+            if (idx >= 0) pager.setCurrent(idx)
+            restoreTabId = null
+        }
         DebugLog.i("pager ready, ${plugins.size} pages")
     }
 
-    /** 深色 / 浅色：读取 Prefs 应用到 Ui，并同步状态栏颜色与图标深浅。 */
+    companion object {
+        private var restoreTabId: String? = null
+    }
+
+    /** 深色 / 浅色：读取 Prefs 应用到 Ui，并同步状态栏 / 导航栏颜色与图标深浅。 */
     private fun applyTheme() {
         Ui.applyTheme(Prefs.getUiDark(this))
         window.statusBarColor = Ui.BG
@@ -81,8 +91,25 @@ class MainActivity : Activity() {
             } else {
                 flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             }
+            // 导航栏底色是浅色时也要深色图标，否则三个导航键看不见
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags = if (Ui.dark) {
+                    flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                } else {
+                    flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
+            }
             window.decorView.systemUiVisibility = flags
         }
+    }
+
+    /** 外观切换入口：记住当前页，切完 recreate 后回到原页。 */
+    fun switchTheme(dark: Boolean) {
+        if (Prefs.getUiDark(this) == dark) return
+        restoreTabId = currentId
+        Prefs.setUiDark(this, dark)
+        Ui.applyTheme(dark)
+        recreate()
     }
 
     private fun registerPlugins() {
@@ -96,17 +123,24 @@ class MainActivity : Activity() {
 
     /** 底部标签项：符号图标 + 文字 + 选中圆点。 */
     private fun buildTab(plugin: Plugin, index: Int): View {
+        // emoji 字形高度不一，给图标固定高度盒子 + 居中，文字才对得齐
         val icon = TextView(this).apply {
             text = plugin.tabIcon
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
             includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this@MainActivity, 20)
+            )
         }
         val label = TextView(this).apply {
             text = plugin.tabTitle
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
             includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(this@MainActivity, 3) }
         }
         val dot = View(this).apply {
             background = GradientDrawable().apply {

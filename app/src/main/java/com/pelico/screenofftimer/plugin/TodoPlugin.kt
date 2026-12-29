@@ -172,7 +172,7 @@ class TodoPlugin : Plugin {
                 // 大一点的点击热区，误触代价高（删除不可撤销）
                 setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8))
                 setOnClickListener {
-                    AlertDialog.Builder(ctx)
+                    AlertDialog.Builder(Ui.dialogContext(ctx))
                         .setTitle("删除待办")
                         .setMessage(item.text)
                         .setPositiveButton("删除") { _, _ ->
@@ -267,7 +267,7 @@ class TodoPlugin : Plugin {
         }
         val labels = mutableListOf("10 分钟后", "1 小时后", "明天 09:00", "自定义日期时间…")
         if (current > 0L) labels += "清除提醒"
-        AlertDialog.Builder(context).setTitle("到期提醒")
+        AlertDialog.Builder(Ui.dialogContext(context)).setTitle("到期提醒")
             .setItems(labels.toTypedArray()) { _, which ->
                 when (labels[which]) {
                     "10 分钟后" -> onPick(now + 10 * 60_000L)
@@ -275,10 +275,10 @@ class TodoPlugin : Plugin {
                     "明天 09:00" -> onPick(tomorrow.timeInMillis)
                     "清除提醒" -> onPick(0L)
                     else -> DatePickerDialog(
-                        context,
+                        Ui.dialogContext(context),
                         { _, y, m, d ->
                             TimePickerDialog(
-                                context,
+                                Ui.dialogContext(context),
                                 { _, h, min ->
                                     val c = Calendar.getInstance()
                                     c.set(y, m, d, h, min, 0)

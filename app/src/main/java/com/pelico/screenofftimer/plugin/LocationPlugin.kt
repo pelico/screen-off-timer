@@ -317,7 +317,7 @@ class LocationPlugin : Plugin {
             setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
             addView(input)
         }
-        AlertDialog.Builder(ctx)
+        AlertDialog.Builder(Ui.dialogContext(ctx))
             .setTitle("需要密码")
             .setView(box)
             .setPositiveButton("确定") { _, _ ->
@@ -349,7 +349,7 @@ class LocationPlugin : Plugin {
             addView(et1)
             addView(et2)
         }
-        AlertDialog.Builder(ctx)
+        AlertDialog.Builder(Ui.dialogContext(ctx))
             .setTitle("设置防丢密码")
             .setView(box)
             .setCancelable(false)

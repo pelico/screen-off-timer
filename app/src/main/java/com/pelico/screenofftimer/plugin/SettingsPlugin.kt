@@ -61,10 +61,8 @@ class SettingsPlugin : Plugin {
             checked = Prefs.getUiDark(context)
         ) { on ->
             if (Prefs.getUiDark(context) == on) return@toggleRow
-            Prefs.setUiDark(context, on)
-            Ui.applyTheme(on)
             DebugLog.i("ui dark=$on")
-            (activity)?.recreate()
+            (activity as? com.pelico.screenofftimer.MainActivity)?.switchTheme(on)
         }
         box.addView(themeCard)
 
