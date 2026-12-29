@@ -122,8 +122,14 @@ class LocationService : Service() {
         fun ensureAlive(context: Context) {
             if (!Prefs.getLocEnabled(context) || !configured(context) ||
                     !hasLocationPermission(context) || !hasBackgroundLocation(context)) return
-            poll(context)
-            if (instance != null) return
+            val app = context.applicationContext
+            if (instance == null) {
+                start(app)
+            } else {
+                // 服务活着时 poll 会走到 onTick（含网络补发），必须离开主线程
+                thread(name = "loc_ensure") { poll(app) }
+                return
+            }
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -320,15 +326,37 @@ class LocationService : Service() {
                     LocationManager.PASSIVE_PROVIDER, 0L, 0f, passiveListener, handler!!.looper
                 )
             } catch (_: Exception) {}
-            alarmManager.setInexactRepeating(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + intervalMs, intervalMs, tickPi
-            )
+            armTick()
             scheduled = true
             DebugLog.i("loc schedule ok, interval=${intervalMs / 1000}s level=${Prefs.getLocBackoffLevel(this)}")
         } catch (e: SecurityException) {
             DebugLog.e("loc permission revoked", e)
             stopSelf()
+        }
+    }
+
+    /**
+     * 投递下一次心跳。用精确闹钟（一次性，onTick 末尾重新投递），
+     * 避免 setInexactRepeating 被系统合并推迟，把 30 分钟退避的到达间隔漂移压到 ±1 分钟。
+     */
+    private fun armTick() {
+        val intervalMs = effectiveIntervalSec(this) * 1000L
+        val trigger = SystemClock.elapsedRealtime() + intervalMs
+        try {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, tickPi
+                )
+            } else {
+                alarmManager.setWindow(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, 10L * 60 * 1000L, tickPi
+                )
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setWindow(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, 10L * 60 * 1000L, tickPi
+            )
         }
     }
 
@@ -355,12 +383,16 @@ class LocationService : Service() {
             val now = System.currentTimeMillis()
             val intervalMs = effectiveIntervalSec(this) * 1000L
             val last = Prefs.getLocLastFixTime(this)
-            if (last > 0L && now - last < intervalMs * 3 / 4) return@withWakeLock
+            if (last > 0L && now - last < intervalMs * 3 / 4) {
+                armTick() // 本次没产出新点，也要续上下一次心跳
+                return@withWakeLock
+            }
             // 用系统缓存的最近一次定位兜底（必须足够新鲜，避免补发旧坐标）
             val cached = try { locationManager.getLastKnownLocation(currentProvider()) } catch (_: Exception) { null }
             if (cached != null && now - cached.time < 600_000L) {
                 handleLocation(this, cached)
             }
+            armTick()
         }
         refreshNotification()
     }
