@@ -130,6 +130,11 @@ class LocationService : Service() {
                 thread(name = "loc_ensure") { poll(app) }
                 return
             }
+            armBackupTick(app)
+        }
+
+        /** 投递一颗一次性兜底心跳：拉活失败或服务被杀后，保证还有下一次重试机会。 */
+        fun armBackupTick(context: Context, delayMs: Long = BACKUP_TICK_DELAY_MS) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -139,7 +144,7 @@ class LocationService : Service() {
                     Intent(context, LocationTickReceiver::class.java).setAction(LocationTickReceiver.ACTION_TICK),
                     flags
                 )
-                val trigger = SystemClock.elapsedRealtime() + BACKUP_TICK_DELAY_MS
+                val trigger = SystemClock.elapsedRealtime() + delayMs
                 val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
                 if (canExact) {
                     am.setExactAndAllowWhileIdle(

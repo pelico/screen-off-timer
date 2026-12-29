@@ -26,12 +26,26 @@ class LocationTickReceiver : BroadcastReceiver() {
             val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ScreenOffTimer::loc_tick")
             wl.acquire(45_000L)
             try {
-                if (LocationService.isRunning()) LocationService.poll(app)
-                else LocationService.start(app)
+                if (LocationService.isRunning()) {
+                    LocationService.poll(app)
+                } else {
+                    LocationService.start(app)
+                    // startForegroundService 是异步的，等最多 3 秒确认是否真的起来了
+                    var waited = 0
+                    while (!LocationService.isRunning() && waited < 3000) {
+                        Thread.sleep(300)
+                        waited += 300
+                    }
+                }
                 LocationQueue.drainBlocking(app)
                 // 同一次唤醒顺带刷新小部件，省掉一次独立的系统唤醒；
                 // 退避到 30 分钟时正好和小工具刷新同频
                 TrafficWidget.refreshAll(app)
+                if (!LocationService.isRunning()) {
+                    // 这次拉活被 ROM 拦下（如荣耀的启动管理），续一颗兜底闹钟，
+                    // 保证心跳链不断，10 分钟后还会再试
+                    LocationService.armBackupTick(app)
+                }
             } catch (e: Exception) {
                 DebugLog.e("loc tick failed", e)
             } finally {
