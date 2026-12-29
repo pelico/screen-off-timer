@@ -25,6 +25,8 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         DebugLog.init(context.applicationContext)
+        // 短信广播把进程拉起的时机顺带自检防丢：服务被杀就拉活，多一个免费的唤醒源
+        try { LocationService.ensureAlive(context.applicationContext) } catch (_: Exception) {}
         if (!Prefs.getSmsEnabled(context)) {
             DebugLog.d("sms received, plugin disabled, skip")
             return
