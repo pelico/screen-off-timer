@@ -500,6 +500,7 @@ class LocationService : Service() {
             override fun onProviderEnabled(provider: String) {}
             override fun onProviderDisabled(provider: String) {}
         }
+        val started = SystemClock.elapsedRealtime()
         for (p in providers) {
             try { lm.requestLocationUpdates(p, 0L, 0f, l, handler!!.looper) } catch (_: Exception) {}
         }
@@ -509,7 +510,18 @@ class LocationService : Service() {
         for (p in providers) {
             try { lm.removeUpdates(l) } catch (_: Exception) {}
         }
-        return accurate ?: best
+        val qualified = accurate
+        val fallback = best
+        val fix = qualified ?: fallback
+        // 事后排查用：用了哪些源、等了多久、是达标还是超时兜底还是没拿到点
+        val outcome = when {
+            qualified != null -> "达标(${qualified.provider}, acc=${qualified.accuracy.toInt()}m)"
+            fallback != null -> "超时兜底(${fallback.provider}, acc=${fallback.accuracy.toInt()}m)"
+            else -> "无点"
+        }
+        DebugLog.i("loc fresh fix: src=${providers.joinToString("+")}, " +
+                "wait=${(SystemClock.elapsedRealtime() - started) / 1000}s, $outcome")
+        return fix
     }
 
     private fun createChannel() {
