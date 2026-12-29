@@ -18,6 +18,8 @@ class LocationTickReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_TICK) return
+        // 进程被闹钟冷启动时没有别的入口初始化日志，必须在这里先 init 才能落盘
+        DebugLog.init(context.applicationContext)
         if (!Prefs.getLocEnabled(context)) return
         val pending = goAsync()
         val app = context.applicationContext

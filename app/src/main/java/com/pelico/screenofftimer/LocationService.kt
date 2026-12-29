@@ -162,8 +162,8 @@ class LocationService : Service() {
             }
         }
 
-        /** 处理一条定位：过滤精度与频次 → 入队 → 异步补发。 */
-        fun handleLocation(context: Context, location: Location) {
+        /** 处理一条定位：过滤精度与频次 → 入队 → 异步补发；心跳主动取的点用 3/4 周期门槛，避免间隔翻倍。 */
+        fun handleLocation(context: Context, location: Location, forced: Boolean = false) {
             if (!Prefs.getLocEnabled(context) || !hasLocationPermission(context) || !configured(context)) return
             val accuracy = location.accuracy
             val maxAccuracy = Prefs.getLocAccuracyMax(context).toFloat()
@@ -181,7 +181,11 @@ class LocationService : Service() {
 
             // 静止锚点：记录最近一次真正移动的位置与时间；GPS 漂移不应重置退避
             val anchor = Prefs.getLocAnchor(context)
-            val moveThreshold = Prefs.getLocMinMeters(context).coerceAtLeast(ANCHOR_MOVE_MIN_METERS)
+            // 阈值至少覆盖定位精度：精度差（如 50m）时小的位移可能只是漂移
+            val moveThreshold = maxOf(
+                Prefs.getLocMinMeters(context).coerceAtLeast(ANCHOR_MOVE_MIN_METERS),
+                if (location.accuracy > 0f) location.accuracy.toInt() else 0
+            )
             val moved = anchor.third > 0L && anchor.first != 0f && anchor.second != 0f &&
                     distanceMeters(
                         anchor.first.toDouble(), anchor.second.toDouble(),
@@ -199,10 +203,12 @@ class LocationService : Service() {
 
             if (last > 0L) {
                 val wasBackoff = Prefs.getLocBackoffLevel(context) > 0
-                // 从退避中恢复：立即上报一次；移动中按 3/4 基础周期；静止按当前退避周期
+                // 从退避中恢复：立即上报一次；移动中按 3/4 基础周期；静止按当前退避周期；
+                // 心跳主动取的点放宽到 3/4，否则闹钟稍早到达时这个点被丢，要再等一整个周期
                 val minGap = when {
                     moved && wasBackoff -> 60_000L
                     moved -> baseMs * 3 / 4
+                    forced -> intervalMs * 3 / 4
                     else -> intervalMs
                 }
                 if (now - last < minGap) return
@@ -255,7 +261,10 @@ class LocationService : Service() {
         override fun onLocationChanged(location: Location) = handleLocation(this@LocationService, location)
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) {
+            // GPS 关掉再打开后，currentProvider 可能从网络切回 GPS，重新调度切换定位源
+            reschedule()
+        }
         override fun onProviderDisabled(provider: String) { schedule() }
     }
 
@@ -343,10 +352,18 @@ class LocationService : Service() {
     /**
      * 投递下一次心跳。用精确闹钟（一次性，onTick 末尾重新投递），
      * 避免 setInexactRepeating 被系统合并推迟，把 30 分钟退避的到达间隔漂移压到 ±1 分钟。
+     * 触发点以「最近一次定位时间 + 周期」为基准，而不是「当前时刻 + 周期」，
+     * 否则小工具刷新 / 打开 App / 短信唤醒触发的 poll 会把心跳不断往后推。
      */
     private fun armTick() {
         val intervalMs = effectiveIntervalSec(this) * 1000L
-        val trigger = SystemClock.elapsedRealtime() + intervalMs
+        val remainingMs = if (Prefs.getLocLastFixTime(this) > 0L) {
+            val sinceLast = System.currentTimeMillis() - Prefs.getLocLastFixTime(this)
+            (intervalMs - sinceLast).coerceIn(60_000L, intervalMs)
+        } else {
+            intervalMs
+        }
+        val trigger = SystemClock.elapsedRealtime() + remainingMs
         try {
             val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
             if (canExact) {
@@ -392,14 +409,52 @@ class LocationService : Service() {
                 armTick() // 本次没产出新点，也要续上下一次心跳
                 return@withWakeLock
             }
-            // 用系统缓存的最近一次定位兜底（必须足够新鲜，避免补发旧坐标）
-            val cached = try { locationManager.getLastKnownLocation(currentProvider()) } catch (_: Exception) { null }
-            if (cached != null && now - cached.time < 600_000L) {
-                handleLocation(this, cached)
+            // 心跳主动请求一次定位：被动回调可能被 ROM 限制，缓存超过 10 分钟也不可信；
+            // 没取到新点时退回系统缓存兜底
+            val fresh = requestFreshFix()
+            val cached = if (fresh == null) {
+                try { locationManager.getLastKnownLocation(currentProvider()) } catch (_: Exception) { null }
+            } else null
+            val fix = fresh ?: cached?.takeIf { now - it.time < 600_000L }
+            if (fix != null) {
+                handleLocation(this, fix, forced = true)
             }
             armTick()
         }
         refreshNotification()
+    }
+
+    /**
+     * 心跳时主动请求一次定位（最长等 20 秒，在后台线程调用），
+     * 不依赖被动回调，避免后台定位回调被 ROM 限制后心跳发不出任何点。
+     */
+    private fun requestFreshFix(): Location? {
+        val provider = currentProvider()
+        val gpsOk = try { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+        val netOk = try { locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
+        if (!gpsOk && !netOk) return null
+        var result: Location? = null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val l = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                result = location
+                latch.countDown()
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        try {
+            locationManager.requestLocationUpdates(provider, 0L, 0f, l, handler!!.looper)
+        } catch (_: Exception) {
+            return null
+        }
+        try {
+            latch.await(20, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {}
+        try { locationManager.removeUpdates(l) } catch (_: Exception) {}
+        return result
     }
 
     private fun createChannel() {

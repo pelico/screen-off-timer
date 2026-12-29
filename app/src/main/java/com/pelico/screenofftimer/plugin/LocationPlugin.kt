@@ -138,25 +138,28 @@ class LocationPlugin : Plugin {
 
             swGps = Ui.toggleRow(context, card, "优先 GPS", "更准但更耗电，关闭时优先网络",
                 checked = Prefs.getLocUseGps(context)) { on ->
+                if (suppressSwitch) return@toggleRow
                 gatePassword(onOk = {
                     Prefs.setLocUseGps(context, on)
                     DebugLog.i("loc use gps=$on")
-                }, onCancel = { swGps.isChecked = !on })
+                }, onCancel = { setSwitchSilently(swGps, !on) })
             }
             swBattery = Ui.toggleRow(context, card, "附带电量", "随位置一并同步",
                 checked = Prefs.getLocSendBattery(context)) { on ->
+                if (suppressSwitch) return@toggleRow
                 gatePassword(onOk = {
                     Prefs.setLocSendBattery(context, on)
                     DebugLog.i("loc send battery=$on")
-                }, onCancel = { swBattery.isChecked = !on })
+                }, onCancel = { setSwitchSilently(swBattery, !on) })
             }
             swBackoff = Ui.toggleRow(context, card, "静止省电退避", "静止 30 分钟后降到 10 / 30 分钟，移动即恢复",
                 checked = Prefs.getLocBackoffEnabled(context)) { on ->
+                if (suppressSwitch) return@toggleRow
                 gatePassword(onOk = {
                     Prefs.setLocBackoffEnabled(context, on)
                     if (Prefs.getLocEnabled(context) && LocationService.isRunning()) LocationService.start(context)
                     DebugLog.i("loc backoff enabled=$on")
-                }, onCancel = { swBackoff.isChecked = !on })
+                }, onCancel = { setSwitchSilently(swBackoff, !on) })
             }
 
             val btnRow = Ui.row(context).apply {
@@ -171,7 +174,8 @@ class LocationPlugin : Plugin {
                 layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginStart = Ui.dp(context, 5) }
             }
             btnSave.setOnClickListener { gatePassword(onOk = { saveConfig() }) }
-            btnTest.setOnClickListener { sendTest() }
+            // 立即同步内部会 saveConfig，不加密码等于绕过「保存配置」的密码门槛
+            btnTest.setOnClickListener { gatePassword(onOk = { sendTest() }) }
             btnRow.addView(btnSave)
             btnRow.addView(btnTest)
             card.addView(btnRow)
@@ -284,10 +288,16 @@ class LocationPlugin : Plugin {
         refreshStatus()
     }
 
-    private fun revertSwitch() {
+    /** 静默回拨开关：不触发 onChange，避免「回拨 → 再弹密码框」的循环。 */
+    private fun setSwitchSilently(sw: Switch, value: Boolean) {
         suppressSwitch = true
-        swEnable.isChecked = false
+        sw.isChecked = value
         suppressSwitch = false
+    }
+
+    /** 开关回弹到实际持久化状态：停用被取消时不能停在「关」（否则显示与真实状态相反）。 */
+    private fun revertSwitch() {
+        setSwitchSilently(swEnable, Prefs.getLocEnabled(activity ?: return))
     }
 
     /**
@@ -321,6 +331,8 @@ class LocationPlugin : Plugin {
                 }
             }
             .setNegativeButton("取消") { _, _ -> onCancel?.invoke() }
+            // 按返回键 / 点对话框外部也会走到这里，否则开关会停在错误状态
+            .setOnCancelListener { onCancel?.invoke() }
             .show()
     }
 

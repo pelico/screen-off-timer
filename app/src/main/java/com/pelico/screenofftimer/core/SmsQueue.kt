@@ -46,35 +46,33 @@ object SmsQueue {
         val secret = Prefs.getSmsSecret(ctx)
         if (webhook.isBlank() || !Prefs.getSmsEnabled(ctx)) return
 
-        // 锁内只取快照：先把本批移出队列（失败的稍后放回），锁外发网络
+        // 锁内只取快照、不动队列：发成功之后才移除，
+        // 中途进程被杀最多重发（钉钉重复一条），不会丢消息
         val batch: List<String> = synchronized(lock) {
             val arr = read(ctx)
             if (arr.length() == 0) return
             val n = minOf(arr.length(), DRAIN_BATCH)
-            val items = (0 until n).map { arr.optString(it) }
-            val rest = JSONArray()
-            for (i in n until arr.length()) rest.put(arr.get(i))
-            write(ctx, rest)
-            items
+            (0 until n).map { arr.optString(it) }
         }
 
-        val failed = mutableListOf<String>()
+        val failed = mutableListOf<Int>()
         batch.forEachIndexed { i, content ->
             val error = DingTalk.send(webhook, secret, content)
             if (error == null) {
                 DebugLog.i("sms backlog resent #$i")
             } else {
-                failed += content
+                failed += i
                 DebugLog.e("sms backlog retry failed #$i: $error")
             }
         }
 
-        if (failed.isNotEmpty()) synchronized(lock) {
-            // 失败项放回队首，保持「先来先发」
+        // 从队列头部移除本批发送过的条目，失败的放回队首保持「先来先发」；
+        // 发送期间新入队的消息只会追加到尾部，不受影响
+        if (failed.size < batch.size) synchronized(lock) {
             val arr = read(ctx)
             val merged = JSONArray()
-            failed.forEach { merged.put(it) }
-            for (i in 0 until arr.length()) merged.put(arr.get(i))
+            failed.forEach { merged.put(batch[it]) }
+            for (i in batch.size until arr.length()) merged.put(arr.get(i))
             while (merged.length() > MAX) merged.remove(merged.length() - 1)
             write(ctx, merged)
         }

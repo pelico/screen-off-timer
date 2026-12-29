@@ -54,11 +54,18 @@ object TodoReminder {
         am.cancel(pending(context, id))
     }
 
-    /** 开机或打开 App 时把所有仍有效的提醒重新挂到 AlarmManager。 */
+    /** 开机或打开 App 时把所有仍有效的提醒重新挂到 AlarmManager；关机期间错过的立即补一条通知。 */
     fun rescheduleAll(context: Context) {
         val now = System.currentTimeMillis()
-        TodoStore.pending(context)
-            .filter { !it.notified && it.remindAt > now }
-            .forEach { schedule(context, it) }
+        TodoStore.pending(context).forEach { item ->
+            if (item.notified) return@forEach
+            if (item.remindAt > now) {
+                schedule(context, item)
+            } else if (item.remindAt > 0L) {
+                // 到期时间已过但还没提醒过（多半是关机/升级期间错过的），马上补一条
+                TodoStore.markNotified(context, item.id)
+                TodoReminderReceiver().notifyItem(context, item)
+            }
+        }
     }
 }

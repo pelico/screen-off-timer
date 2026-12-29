@@ -26,11 +26,12 @@ class TodoReminderReceiver : BroadcastReceiver() {
 
         TodoStore.markNotified(context, id)
         TrafficWidget.refreshAll(context)
-        notify(context, item)
+        notifyItem(context, item)
         DebugLog.i("todo remind fired: id=$id, text=${item.text}")
     }
 
-    private fun notify(context: Context, item: TodoStore.Item) {
+    /** 弹一条待办通知；rescheduleAll 会在开机/升级后对错过的到期待办直接调用这里。 */
+    fun notifyItem(context: Context, item: TodoStore.Item) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val channelId = "todo_remind"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

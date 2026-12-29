@@ -175,7 +175,11 @@ class TimerService : Service() {
         }
 
         refreshFloatingWindow()
-        if (!paused) startTicker()
+        if (!paused) {
+            // 服务还活着但之前处于暂停（唤醒锁已释放），恢复运行要重新拿回常亮锁
+            acquireWakeLock()
+            startTicker()
+        }
     }
 
     override fun onBind(intent: Intent?) = null
@@ -197,11 +201,16 @@ class TimerService : Service() {
     private fun acquireWakeLock() {
         // 不用 ACQUIRE_CAUSES_WAKEUP：不主动把已灭的屏幕点亮，避免额外唤醒开销
         @Suppress("Deprecation")
+        if (::wakeLock.isInitialized) {
+            // 幂等：暂停后继续时可能再次调用，重复 acquire 会叠加引用计数
+            if (!wakeLock.isHeld) wakeLock.acquire()
+            return
+        }
         wakeLock = powerManager.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK,
             "ScreenOffTimer::keep_awake"
         )
-        if (!wakeLock.isHeld) wakeLock.acquire()
+        wakeLock.acquire()
     }
 
     private fun releaseWakeLock() {
@@ -262,7 +271,9 @@ class TimerService : Service() {
         DebugLog.i("timer time up, locking screen")
         releaseWakeLock()
         removeFloatingWindow()
-        lockScreen()
+        // 灭屏休眠期间设备本来就锁着，再 lockNow 会导致下次亮屏瞬间又被锁；
+        // 只在亮屏状态下才主动锁屏
+        if (powerManager.isInteractive) lockScreen()
         Prefs.clear(this)
         QuickTileService.refresh(this)
         stopSelf()
@@ -392,11 +403,13 @@ class TimerService : Service() {
         remainingOnPause = remaining
         if (paused) {
             tickRunnable?.let { handler.removeCallbacks(it) }
+            releaseWakeLock() // 暂停不释放的话屏幕会一直常亮，忘点继续就白白耗电
             Prefs.setPaused(this, true, remaining)
         } else {
             endTime = System.currentTimeMillis() + remaining
             Prefs.setEndTime(this, endTime)
             Prefs.setPaused(this, false, 0L)
+            acquireWakeLock()
             startTicker()
         }
         refreshFloatingWindow()
