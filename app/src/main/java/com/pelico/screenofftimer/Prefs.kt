@@ -51,6 +51,8 @@ object Prefs {
     private const val KEY_LOC_TODAY_DATE = "loc_today_date"
     private const val KEY_LOC_TODAY_FAIL_COUNT = "loc_today_fail_count"
     private const val KEY_LOC_TODAY_FAIL_DATE = "loc_today_fail_date"
+    private const val KEY_LOC_PW_HASH = "loc_password_hash"
+    private const val KEY_LOC_PW_SALT = "loc_password_salt"
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -269,6 +271,35 @@ object Prefs {
     fun setLocBackoffLevel(context: Context, level: Int) {
         prefs(context).edit().putInt(KEY_LOC_BACKOFF_LEVEL, level.coerceIn(0, 2)).apply()
     }
+
+    // ── 防丢密码：只存 SHA-256(salt+password)，不存明文 ──
+    fun hasLocPassword(context: Context): Boolean =
+        prefs(context).getString(KEY_LOC_PW_HASH, "").orEmpty().isNotBlank()
+
+    fun setLocPassword(context: Context, plain: String) {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+        prefs(context).edit()
+            .putString(KEY_LOC_PW_SALT, salt)
+            .putString(KEY_LOC_PW_HASH, locSha256(salt + plain))
+            .apply()
+    }
+
+    fun verifyLocPassword(context: Context, plain: String): Boolean {
+        val p = prefs(context)
+        val salt = p.getString(KEY_LOC_PW_SALT, "").orEmpty()
+        val hash = p.getString(KEY_LOC_PW_HASH, "").orEmpty()
+        return hash.isNotEmpty() && locSha256(salt + plain) == hash
+    }
+
+    fun clearLocPassword(context: Context) {
+        prefs(context).edit().remove(KEY_LOC_PW_HASH).remove(KEY_LOC_PW_SALT).apply()
+    }
+
+    private fun locSha256(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(s.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     fun getLocSentCount(context: Context): Long = prefs(context).getLong(KEY_LOC_SENT_COUNT, 0L)
     fun getLocFailCount(context: Context): Long = prefs(context).getLong(KEY_LOC_FAIL_COUNT, 0L)

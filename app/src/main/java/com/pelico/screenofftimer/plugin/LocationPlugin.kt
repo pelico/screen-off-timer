@@ -2,6 +2,7 @@ package com.pelico.screenofftimer.plugin
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -100,9 +101,11 @@ class LocationPlugin : Plugin {
         }
         btnClear.setOnClickListener {
             val ctx = activity ?: return@setOnClickListener
-            LocationQueue.clear(ctx)
-            refreshStatus()
-            Toast.makeText(ctx, "队列已清空", Toast.LENGTH_SHORT).show()
+            gatePassword(onOk = {
+                LocationQueue.clear(ctx)
+                refreshStatus()
+                Toast.makeText(ctx, "队列已清空", Toast.LENGTH_SHORT).show()
+            })
         }
         qRow.addView(btnDrain)
         qRow.addView(btnClear)
@@ -135,19 +138,25 @@ class LocationPlugin : Plugin {
 
             swGps = Ui.toggleRow(context, card, "优先 GPS", "更准但更耗电，关闭时优先网络",
                 checked = Prefs.getLocUseGps(context)) { on ->
-                Prefs.setLocUseGps(context, on)
-                DebugLog.i("loc use gps=$on")
+                gatePassword(onOk = {
+                    Prefs.setLocUseGps(context, on)
+                    DebugLog.i("loc use gps=$on")
+                }, onCancel = { swGps.isChecked = !on })
             }
             swBattery = Ui.toggleRow(context, card, "附带电量", "随位置一并同步",
                 checked = Prefs.getLocSendBattery(context)) { on ->
-                Prefs.setLocSendBattery(context, on)
-                DebugLog.i("loc send battery=$on")
+                gatePassword(onOk = {
+                    Prefs.setLocSendBattery(context, on)
+                    DebugLog.i("loc send battery=$on")
+                }, onCancel = { swBattery.isChecked = !on })
             }
             swBackoff = Ui.toggleRow(context, card, "静止省电退避", "静止 30 分钟后降到 10 / 30 分钟，移动即恢复",
                 checked = Prefs.getLocBackoffEnabled(context)) { on ->
-                Prefs.setLocBackoffEnabled(context, on)
-                if (Prefs.getLocEnabled(context) && LocationService.isRunning()) LocationService.start(context)
-                DebugLog.i("loc backoff enabled=$on")
+                gatePassword(onOk = {
+                    Prefs.setLocBackoffEnabled(context, on)
+                    if (Prefs.getLocEnabled(context) && LocationService.isRunning()) LocationService.start(context)
+                    DebugLog.i("loc backoff enabled=$on")
+                }, onCancel = { swBackoff.isChecked = !on })
             }
 
             val btnRow = Ui.row(context).apply {
@@ -161,7 +170,7 @@ class LocationPlugin : Plugin {
             val btnTest = Ui.btn(context, "立即同步").apply {
                 layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply { marginStart = Ui.dp(context, 5) }
             }
-            btnSave.setOnClickListener { saveConfig() }
+            btnSave.setOnClickListener { gatePassword(onOk = { saveConfig() }) }
             btnTest.setOnClickListener { sendTest() }
             btnRow.addView(btnSave)
             btnRow.addView(btnTest)
@@ -231,12 +240,26 @@ class LocationPlugin : Plugin {
     private fun onToggle(checked: Boolean) {
         val ctx = activity ?: return
         if (!checked) {
-            Prefs.setLocEnabled(ctx, false)
-            LocationService.stop(ctx)
-            DebugLog.i("location reporting disabled")
-            refreshStatus()
+            // 停用需要密码，防止随手关闭
+            gatePassword(onOk = {
+                Prefs.setLocEnabled(ctx, false)
+                LocationService.stop(ctx)
+                DebugLog.i("location reporting disabled")
+                refreshStatus()
+            }, onCancel = { revertSwitch() })
             return
         }
+        // 第一次启用：先设置防丢密码（之后停用/改配置都要它）
+        if (!Prefs.hasLocPassword(ctx)) {
+            askSetPassword(onOk = {
+                enableNow(ctx)
+            }, onCancel = { revertSwitch() })
+            return
+        }
+        enableNow(ctx)
+    }
+
+    private fun enableNow(ctx: Context) {
         if (!hasFine(ctx)) {
             revertSwitch()
             requestFine()
@@ -265,6 +288,82 @@ class LocationPlugin : Plugin {
         suppressSwitch = true
         swEnable.isChecked = false
         suppressSwitch = false
+    }
+
+    /**
+     * 密码门槛：已设密码时弹输入框，校验通过才执行 onOk。
+     * 没设过密码直接放行（首次启用时另行引导设置）。
+     */
+    private fun gatePassword(onOk: () -> Unit, onCancel: (() -> Unit)? = null) {
+        val ctx = activity ?: return
+        if (!Prefs.hasLocPassword(ctx)) {
+            onOk()
+            return
+        }
+        val input = EditText(ctx).apply {
+            hint = "输入防丢密码"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
+            addView(input)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("需要密码")
+            .setView(box)
+            .setPositiveButton("确定") { _, _ ->
+                if (Prefs.verifyLocPassword(ctx, input.text.toString())) onOk()
+                else {
+                    Toast.makeText(ctx, "密码错误", Toast.LENGTH_SHORT).show()
+                    onCancel?.invoke()
+                }
+            }
+            .setNegativeButton("取消") { _, _ -> onCancel?.invoke() }
+            .show()
+    }
+
+    /** 首次启用防丢时的设置密码弹窗：两次输入一致才保存。 */
+    private fun askSetPassword(onOk: () -> Unit, onCancel: (() -> Unit)? = null) {
+        val ctx = activity ?: return
+        fun pwField(hint: String) = EditText(ctx).apply {
+            this.hint = hint
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val et1 = pwField("设置密码（停用/改配置时需要）")
+        val et2 = pwField("确认密码")
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), 0)
+            addView(et1)
+            addView(et2)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("设置防丢密码")
+            .setView(box)
+            .setCancelable(false)
+            .setPositiveButton("确定") { _, _ ->
+                val pw = et1.text.toString()
+                when {
+                    pw.isBlank() -> {
+                        Toast.makeText(ctx, "密码不能为空", Toast.LENGTH_SHORT).show()
+                        onCancel?.invoke()
+                    }
+                    pw != et2.text.toString() -> {
+                        Toast.makeText(ctx, "两次输入不一致", Toast.LENGTH_SHORT).show()
+                        onCancel?.invoke()
+                    }
+                    else -> {
+                        Prefs.setLocPassword(ctx, pw)
+                        DebugLog.i("loc password set")
+                        onOk()
+                    }
+                }
+            }
+            .setNegativeButton("取消") { _, _ -> onCancel?.invoke() }
+            .show()
     }
 
     private fun saveConfig(silent: Boolean = false) {
