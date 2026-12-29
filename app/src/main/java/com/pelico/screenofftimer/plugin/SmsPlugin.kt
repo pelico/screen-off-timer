@@ -61,80 +61,6 @@ class SmsPlugin : Plugin {
             if (!suppressSwitch) onToggle(checked)
         }
 
-        // ── 通道配置 ──
-        val cardConfig = Ui.card(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = Ui.dp(context, 12); bottomMargin = Ui.dp(context, 10) }
-        }
-        val cfgHead = Ui.row(context)
-        cfgHead.addView(TextView(context).apply {
-            text = "钉钉通道"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Ui.INK2)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        var showPlain = false
-        val tvReveal = TextView(context).apply {
-            text = "显示明文"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Ui.ACCENT)
-            setPadding(Ui.dp(context, 8), Ui.dp(context, 2), 0, Ui.dp(context, 2))
-        }
-        cfgHead.addView(tvReveal)
-        cardConfig.addView(cfgHead)
-
-        etWebhook = Ui.field(context, "Webhook 地址", 2).apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            // 默认密文显示，防止旁人窥屏泄露 webhook
-            transformationMethod = PasswordTransformationMethod.getInstance()
-        }
-        cardConfig.addView(etWebhook)
-
-        cardConfig.addView(TextView(context).apply {
-            text = "加签密钥（机器人选了「加签」才需要）"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(Ui.INK3)
-            setPadding(0, Ui.dp(context, 10), 0, 0)
-        })
-        etSecret = Ui.field(context, "SEC 开头，未加签留空", 1).apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            transformationMethod = PasswordTransformationMethod.getInstance()
-        }
-        cardConfig.addView(etSecret)
-
-        tvReveal.setOnClickListener {
-            showPlain = !showPlain
-            val tm = if (showPlain) HideReturnsTransformationMethod.getInstance()
-            else PasswordTransformationMethod.getInstance()
-            etWebhook.transformationMethod = tm
-            etSecret.transformationMethod = tm
-            tvReveal.text = if (showPlain) "隐藏密钥" else "显示明文"
-        }
-
-        val btnRow = Ui.row(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = Ui.dp(context, 12) }
-        }
-        val btnSave = Ui.btn(context, "保存配置").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
-                marginEnd = Ui.dp(context, 5)
-            }
-        }
-        val btnTest = Ui.btn(context, "发送测试").apply {
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
-                marginStart = Ui.dp(context, 5)
-            }
-        }
-        btnSave.setOnClickListener { saveConfig() }
-        btnTest.setOnClickListener { sendTest() }
-        btnRow.addView(btnSave)
-        btnRow.addView(btnTest)
-        cardConfig.addView(btnRow)
-        box.addView(cardConfig)
-
         // ── 消息附加信息 ──
         val cardMeta = Ui.card(context)
         cardMeta.addView(TextView(context).apply {
@@ -143,7 +69,7 @@ class SmsPlugin : Plugin {
             setTextColor(Ui.INK2)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
-        cardMeta.addView(Ui.hint(context, "选中项一行附在标题下方，发送时实时读取"))
+        cardMeta.addView(Ui.hint(context, "勾选的会附在推送标题下方"))
 
         fun separator() {
             cardMeta.addView(View(context).apply {
@@ -187,25 +113,92 @@ class SmsPlugin : Plugin {
             setTextColor(Ui.INK2)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
-        cardFilter.addView(Ui.hint(context, "留空 = 全部转发；都填 = 需同时满足，保存后生效"))
+        cardFilter.addView(Ui.hint(context, "留空 = 全部转发；都填 = 需同时满足"))
         etFilterNum = Ui.field(context, "指定号码，换行或逗号分隔", 2)
         cardFilter.addView(etFilterNum)
         etFilterKw = Ui.field(context, "内容关键词，如：验证码, 余额", 2)
         cardFilter.addView(etFilterKw)
         box.addView(cardFilter)
 
+        // ── 钉钉通道（折叠放后面，与防丢同步通道一致）──
+        Ui.collapsible(context, box, "钉钉通道") { card ->
+            var showPlain = false
+            val tvReveal = TextView(context).apply {
+                text = "显示明文"
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Ui.ACCENT)
+                setPadding(Ui.dp(context, 8), Ui.dp(context, 2), 0, Ui.dp(context, 2))
+            }
+            val cfgHead = Ui.row(context)
+            cfgHead.addView(TextView(context).apply {
+                text = "Webhook 默认密文显示"
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Ui.INK3)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            cfgHead.addView(tvReveal)
+            card.addView(cfgHead)
+
+            etWebhook = Ui.field(context, "Webhook 地址", 2).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                transformationMethod = PasswordTransformationMethod.getInstance()
+            }
+            card.addView(etWebhook)
+
+            card.addView(TextView(context).apply {
+                text = "加签密钥（机器人选「加签」才需要）"
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Ui.INK3)
+                setPadding(0, Ui.dp(context, 10), 0, 0)
+            })
+            etSecret = Ui.field(context, "SEC 开头，未加签留空", 1).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                transformationMethod = PasswordTransformationMethod.getInstance()
+            }
+            card.addView(etSecret)
+
+            tvReveal.setOnClickListener {
+                showPlain = !showPlain
+                val tm = if (showPlain) HideReturnsTransformationMethod.getInstance()
+                else PasswordTransformationMethod.getInstance()
+                etWebhook.transformationMethod = tm
+                etSecret.transformationMethod = tm
+                tvReveal.text = if (showPlain) "隐藏密钥" else "显示明文"
+            }
+
+            val btnRow = Ui.row(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = Ui.dp(context, 12) }
+            }
+            val btnSave = Ui.btn(context, "保存配置").apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
+                    marginEnd = Ui.dp(context, 5)
+                }
+            }
+            val btnTest = Ui.btn(context, "发送测试").apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f).apply {
+                    marginStart = Ui.dp(context, 5)
+                }
+            }
+            btnSave.setOnClickListener { saveConfig() }
+            btnTest.setOnClickListener { sendTest() }
+            btnRow.addView(btnSave)
+            btnRow.addView(btnTest)
+            card.addView(btnRow)
+        }
+
         // ── 帮助（折叠）──
         Ui.collapsible(context, box, "机器人怎么配") { c ->
             c.addView(Ui.body(context,
-                "钉钉群 → 设置 → 机器人 → 添加机器人 → 自定义。\n" +
-                        "安全设置选「加签」，把 SEC 密钥一并填进来；也可只选「自定义关键词」，让消息里带上该词。\n" +
-                        "复制 Webhook 地址填入上方，点「发送测试」，群里收到即打通。"))
+                "钉钉群设置 → 机器人 → 添加「自定义」机器人。\n" +
+                        "安全设置选「加签」，SEC 密钥一并填入；Webhook 填到上面，点「发送测试」验证。"))
         }
         Ui.collapsible(context, box, "收不到短信怎么办") { c ->
             c.addView(Ui.body(context,
-                "① 荣耀 / 华为：应用启动管理设为「手动管理」，自启动、关联启动、后台活动三项全开。\n" +
-                        "② 荣耀 / 华为：信息 → 更多 → 设置 → 高级，关闭「验证码安全保护」，否则通知类、验证码类短信不给第三方应用。\n" +
-                        "③ 在最近任务里划掉本应用等于强制停止，任何应用都收不到广播；下拉卡片选「锁定」可避免被清理，实在被清就再打开一次。"))
+                "① 启动管理设为「手动管理」，自启动、关联启动、后台活动全开。\n" +
+                        "② 信息设置里关闭「验证码安全保护」。\n" +
+                        "③ 最近任务划掉 = 强制停止，任何应用都收不到；建议下拉卡片选「锁定」。"))
         }
 
         loadConfig()
